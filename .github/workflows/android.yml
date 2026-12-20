@@ -23,21 +23,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle 9.9.3
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.3'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
-      - name: Install Android 16 SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;37.0.0"
+      - name: Install Android 16 SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Generate Gradle Wrapper
         run: gradle wrapper --gradle-version 9.9.3 --distribution-type bin
 
-      - name: Run unit tests and build APK
+      - name: Run tests and build APK
         run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
 
       - name: Upload debug APK

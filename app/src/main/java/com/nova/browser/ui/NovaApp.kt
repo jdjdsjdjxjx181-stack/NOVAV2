@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -283,6 +284,12 @@ fun NovaApp() {
         )
     }
 
+    val backgroundGradient = if (preferences.theme == "light") {
+        listOf(Color(0xFFF9F6FF), Color(0xFFEDE6F7), Color(0xFFFFFBFF))
+    } else {
+        listOf(Color(0xFF090611), Color(0xFF160D27), Color(0xFF090611))
+    }
+
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -295,9 +302,7 @@ fun NovaApp() {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF090611), Color(0xFF160D27), Color(0xFF090611))
-                        )
+                        Brush.verticalGradient(backgroundGradient)
                     )
                     .padding(innerPadding)
             ) {
@@ -409,7 +414,7 @@ fun NovaApp() {
 
 @Composable
 private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
-    NavigationBar(containerColor = Color(0xFF100B19).copy(alpha = panelAlpha), tonalElevation = 0.dp) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), tonalElevation = 0.dp) {
         val items = listOf(
             Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
             Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
@@ -499,9 +504,9 @@ private fun BrowserPage(
 
         if (tab.url != "about:blank") {
         Surface(
-            color = Color(0xFF211631).copy(alpha = panelAlpha),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
             shape = RoundedCornerShape(cornerRadius.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.35f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -569,9 +574,9 @@ private fun BrowserPage(
 
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            color = Color(0xFF100C18).copy(alpha = panelAlpha),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
             shape = RoundedCornerShape((cornerRadius + 2).dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF7255A9).copy(alpha = 0.22f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
         ) {
             if (tab.url == "about:blank") {
                 Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
@@ -586,7 +591,7 @@ private fun BrowserPage(
                         Surface(
                             color = Color(0xFF211631).copy(alpha = panelAlpha),
                             shape = RoundedCornerShape(cornerRadius.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.4f))
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -706,7 +711,9 @@ private fun createWebView(
                             window.__novaSearchObserver = new MutationObserver(hideProviderSearch);
                             window.__novaSearchObserver.observe(document.documentElement, {
                                 childList: true,
-                                subtree: true
+                                subtree: true,
+                                attributes: true,
+                                attributeFilter: ['class', 'style']
                             });
                         }
                     })();
@@ -723,9 +730,9 @@ private fun createWebView(
 @Composable
 private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, panelAlpha: Float) {
     Surface(
-        color = Color(0xFF241A34).copy(alpha = panelAlpha),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = panelAlpha),
         shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     ) {
         Column(
             modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
@@ -752,14 +759,36 @@ private fun YukiPage(
 ) {
     var input by remember { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
+    val chatListState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, sending, error) {
+        val itemCount = messages.size +
+            (if (messages.isEmpty()) 1 else 0) +
+            (if (sending) 1 else 0) +
+            (if (error != null) 1 else 0)
+        if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(R.drawable.yuki_avatar),
-                contentDescription = "Юки",
-                modifier = Modifier.size(58.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                contentScale = ContentScale.Crop
-            )
+            if (assistant.isBuiltIn) {
+                Image(
+                    painter = painterResource(R.drawable.yuki_avatar),
+                    contentDescription = assistant.name,
+                    modifier = Modifier.size(58.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            } else if (assistant.avatarUri != null) {
+                UriAvatar(assistant.avatarUri, 58.dp, assistant.avatarColor)
+            } else {
+                Box(
+                    Modifier.size(58.dp).clip(CircleShape)
+                        .background(colorFromHex(assistant.avatarColor))
+                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(assistant.name.take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -768,9 +797,9 @@ private fun YukiPage(
             IconButton(onClick = onClear) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
         }
         Surface(
-            color = Color(0xFF201531).copy(alpha = panelAlpha),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
             shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.25f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
         ) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -782,13 +811,14 @@ private fun YukiPage(
         }
 
         LazyColumn(
+            state = chatListState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             reverseLayout = false,
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             if (messages.isEmpty()) {
                 item {
-                    Surface(color = Color(0xFF171020).copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Хмпф. Ну и что будем искать?", fontWeight = FontWeight.SemiBold)
                             Text("Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
@@ -799,19 +829,21 @@ private fun YukiPage(
             itemsIndexed(messages) { index, message ->
                 val fromUser = message.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
+                    val bubbleColor = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                    val bubbleTextColor = if (fromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     Surface(
-                        color = (if (fromUser) Color(0xFF553D7C) else Color(0xFF171020)).copy(alpha = panelAlpha),
+                        color = bubbleColor.copy(alpha = panelAlpha),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.widthIn(max = 320.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = Color(0xFFE6D9FF), fontWeight = FontWeight.Bold)
+                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = bubbleTextColor.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 message.text,
                                 fontSize = 15.sp,
                                 lineHeight = 23.sp,
-                                color = Color(0xFFFFFFFF),
+                                color = bubbleTextColor,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -919,7 +951,7 @@ private fun LibraryItem(
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)?
 ) {
-    Surface(color = Color(0xFF20172C).copy(alpha = panelAlpha), shape = RoundedCornerShape(16.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 13.dp, top = 10.dp, bottom = 10.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.ifBlank { subtitle }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1284,7 +1316,7 @@ private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, co
     Surface(
         color = Color(0xFF20172C).copy(alpha = panelAlpha),
         shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

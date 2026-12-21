@@ -19,7 +19,7 @@ data class NovaPreferences(
 data class BrowserTab(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "Новая вкладка",
-    val url: String = "https://duckduckgo.com"
+    val url: String = "about:blank"
 )
 
 data class HistoryEntry(

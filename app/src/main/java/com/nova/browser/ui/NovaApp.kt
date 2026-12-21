@@ -1335,7 +1335,21 @@ private fun YukiPage(
                 MaterialTheme.colorScheme.primary.copy(alpha = if (sending) 0.42f else 0.22f)
             )
         ) {
-            Row(
+            Box {
+                Image(
+                    painter = painterResource(R.drawable.yuki_avatar),
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize().alpha(0.28f),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xD90C0820), Color(0x771A1340), Color(0x221A1238))
+                        )
+                    )
+                )
+                Row(
                 modifier = Modifier.fillMaxWidth().height(120.dp).padding(start = 14.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1419,6 +1433,7 @@ private fun YukiPage(
                         speaking = speakingNow,
                         mouthAnimationEnabled = assistant.mouthAnimationEnabled
                     )
+                }
                 }
             }
         }

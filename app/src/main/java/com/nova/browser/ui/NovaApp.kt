@@ -1,4 +1,11 @@
 package com.nova.browser.ui
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
@@ -28,6 +35,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +44,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -154,14 +163,20 @@ fun NovaApp() {
     val webViews = remember { mutableStateMapOf<String, WebView>() }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
-    var chat by remember { mutableStateOf(store.loadChat()) }
-    var assistants by remember { mutableStateOf(store.loadAssistants()) }
-    var sending by remember { mutableStateOf(false) }
-    var chatError by remember { mutableStateOf<String?>(null) }
+    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model)) }
+    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model)) }
+    val assistantChats = remember {
+        mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
+    }
+    var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
+    val chatErrors = remember { mutableStateMapOf<String, String>() }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
-    val allAssistants = listOf(DefaultYuki) + assistants
-    val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: DefaultYuki
+    val allAssistants = listOf(yukiProfile) + assistants
+    val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: yukiProfile
+    val activeChat = assistantChats[activeAssistant.id].orEmpty()
+    val activeAssistantSending = activeAssistant.id in sendingAssistantIds
+    val activeChatError = chatErrors[activeAssistant.id]
 
     fun updatePreferences(next: NovaPreferences) {
         preferences = next
@@ -223,40 +238,58 @@ fun NovaApp() {
         }
     }
 
+    fun ensureAssistantChat(assistantId: String) {
+        if (assistantId !in assistantChats) {
+            assistantChats[assistantId] = store.loadChat(assistantId)
+        }
+    }
+
     fun sendChatMessage(raw: String) {
         val message = raw.trim()
-        if (message.isEmpty() || sending) return
+        val targetAssistant = activeAssistant
+        val assistantId = targetAssistant.id
+        if (message.isEmpty() || assistantId in sendingAssistantIds) return
+
+        val provider = targetAssistant.provider.ifBlank { preferences.provider }
+        val model = targetAssistant.model.ifBlank { preferences.model }
+        val previous = assistantChats[assistantId] ?: store.loadChat(assistantId)
         val userMessage = ChatMessage(role = "user", text = message)
-        val previous = chat
-        chat = chat + userMessage
-        store.saveChat(chat)
-        chatError = null
-        sending = true
+        val updatedMessages = previous + userMessage
+        assistantChats[assistantId] = updatedMessages
+        store.saveChat(assistantId, updatedMessages)
+        chatErrors.remove(assistantId)
+        sendingAssistantIds = sendingAssistantIds + assistantId
+
         scope.launch {
             try {
-                val apiKey = secrets.read(preferences.provider)
+                val apiKey = secrets.read(provider)
                 if (apiKey.isNullOrBlank()) {
-                    throw IllegalStateException("Добавь API-ключ ${preferences.provider} в настройках NOVA.")
+                    throw IllegalStateException("Добавь API-ключ $provider в настройках NOVA.")
                 }
-                val systemPrompt = "Ты — ${activeAssistant.name}. Характер: ${activeAssistant.personality}\nСтиль общения: ${activeAssistant.style}\nВсегда учитывай этот характер, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
+                val systemPrompt = "Ты — " + targetAssistant.name +
+                    ". Характер: " + targetAssistant.personality +
+                    "\nСтиль общения: " + targetAssistant.style +
+                    "\nВсегда соблюдай характер этого помощника, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
                 val reply = AiClient.reply(
-                    provider = preferences.provider,
-                    model = preferences.model,
+                    provider = provider,
+                    model = model,
                     apiKey = apiKey,
                     systemPrompt = systemPrompt,
                     previousMessages = previous.takeLast(16).map { it.role to it.text },
                     userMessage = message
                 )
-                chat = chat + ChatMessage(role = "assistant", text = reply)
-                store.saveChat(chat)
+                val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
+                    ChatMessage(role = "assistant", text = reply)
+                assistantChats[assistantId] = completedMessages
+                store.saveChat(assistantId, completedMessages)
             } catch (error: Exception) {
-                chatError = error.message ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
+                chatErrors[assistantId] = error.message
+                    ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
             } finally {
-                sending = false
+                sendingAssistantIds = sendingAssistantIds - assistantId
             }
         }
     }
-
     BackHandler(enabled = true) {
         when (page) {
             NovaPage.Browser -> {
@@ -265,6 +298,12 @@ fun NovaApp() {
             }
             else -> page = NovaPage.Browser
         }
+    }
+
+    val pageEntryProgress = remember { Animatable(1f) }
+    LaunchedEffect(page) {
+        pageEntryProgress.snapTo(0.94f)
+        pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
 
     val accent = colorFromHex(preferences.accentHex)
@@ -311,7 +350,14 @@ fun NovaApp() {
                     .padding(innerPadding)
             ) {
                 WallpaperLayer(preferences.wallpaperUri)
-                Box(Modifier.fillMaxSize().padding(horizontal = 12.dp).scale(preferences.uiScale)) {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 12.dp)
+                        .graphicsLayer {
+                            alpha = pageEntryProgress.value
+                            translationY = (1f - pageEntryProgress.value) * 18.dp.toPx()
+                        }
+                        .scale(preferences.uiScale)
+                ) {
                     when (page) {
                         NovaPage.Browser -> BrowserPage(
                             tab = activeTab,
@@ -342,15 +388,17 @@ fun NovaApp() {
                         NovaPage.Yuki -> YukiPage(
                             assistant = activeAssistant,
                             panelAlpha = preferences.panelAlpha,
-                            messages = chat,
-                            provider = preferences.provider,
-                            sending = sending,
-                            error = chatError,
+                            messages = activeChat,
+                            provider = activeAssistant.provider.ifBlank { preferences.provider },
+                            sending = activeAssistantSending,
+                            error = activeChatError,
                             onSend = ::sendChatMessage,
                             onClear = {
-                                chat = emptyList()
-                                store.clearChat()
-                                chatError = null
+                                if (!activeAssistantSending) {
+                                    assistantChats[activeAssistant.id] = emptyList()
+                                    store.clearChat(activeAssistant.id)
+                                    chatErrors.remove(activeAssistant.id)
+                                }
                             },
                             onOpenSettings = { page = NovaPage.Settings }
                         )
@@ -372,21 +420,34 @@ fun NovaApp() {
                             assistants = allAssistants,
                             selectedId = activeAssistant.id,
                             panelAlpha = preferences.panelAlpha,
+                            defaultProvider = preferences.provider,
+                            defaultModel = preferences.model,
                             onSelect = { id ->
+                                ensureAssistantChat(id)
+                                chatErrors.remove(id)
                                 updatePreferences(preferences.copy(assistantId = id))
                                 page = NovaPage.Yuki
                             },
                             onSave = { updated ->
-                                val next = if (updated.isBuiltIn) assistants else {
-                                    (assistants.filterNot { it.id == updated.id } + updated)
+                                if (updated.isBuiltIn) {
+                                    yukiProfile = updated
+                                    store.saveYukiProfile(updated)
+                                } else {
+                                    assistants = assistants.filterNot { it.id == updated.id } + updated
+                                    store.saveAssistants(assistants)
                                 }
-                                assistants = next
-                                store.saveAssistants(next)
                             },
                             onDelete = { id ->
                                 assistants = assistants.filterNot { it.id == id }
                                 store.saveAssistants(assistants)
-                                if (preferences.assistantId == id) updatePreferences(preferences.copy(assistantId = "yuki"))
+                                assistantChats.remove(id)
+                                store.clearChat(id)
+                                chatErrors.remove(id)
+                                if (preferences.assistantId == id) {
+                                    ensureAssistantChat("yuki")
+                                    updatePreferences(preferences.copy(assistantId = "yuki"))
+                                    page = NovaPage.Yuki
+                                }
                             }
                         )
                         NovaPage.Settings -> {
@@ -418,7 +479,7 @@ fun NovaApp() {
 
 @Composable
 private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), tonalElevation = 0.dp) {
+    NavigationBar(modifier = Modifier.animateContentSize(animationSpec = tween(180)), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), tonalElevation = 0.dp) {
         val items = listOf(
             Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
             Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
@@ -427,12 +488,17 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
             Triple(NovaPage.Settings, "Настройки", Icons.Filled.Settings)
         )
         items.forEach { (target, label, icon) ->
+            val iconScale by animateFloatAsState(
+                targetValue = if (current == target) 1.08f else 1f,
+                animationSpec = tween(160),
+                label = "navigationIconScale"
+            )
             NavigationBarItem(
                 selected = current == target,
                 onClick = { onSelect(target) },
                 icon = {
                     when (target) {
-                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Yuki -> Icon(painter = painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)

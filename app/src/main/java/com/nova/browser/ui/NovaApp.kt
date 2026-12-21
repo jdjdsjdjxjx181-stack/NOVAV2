@@ -175,7 +175,7 @@ fun NovaApp() {
     var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
     val chatErrors = remember { mutableStateMapOf<String, String>() }
     val streamingAssistantTexts = remember { mutableStateMapOf<String, String>() }
-    val streamingMouthStates = remember { mutableStateMapOf<String, Boolean>() }
+    val streamingAssistantComplete = remember { mutableStateMapOf<String, Boolean>() }
     val streamedReplyTimestamps = remember { mutableStateMapOf<String, Long>() }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
@@ -266,7 +266,7 @@ fun NovaApp() {
         store.saveChat(assistantId, updatedMessages)
         chatErrors.remove(assistantId)
         streamingAssistantTexts.remove(assistantId)
-        streamingMouthStates[assistantId] = false
+        streamingAssistantComplete.remove(assistantId)
         streamedReplyTimestamps.remove(assistantId)
         sendingAssistantIds = sendingAssistantIds + assistantId
 
@@ -291,11 +291,7 @@ fun NovaApp() {
                             userMessage = message
                         ) { chunk ->
                             streamed.append(chunk)
-                            val visible = streamed.toString()
-                            streamingAssistantTexts[assistantId] = visible
-                            val lastCharacter = visible.lastOrNull()
-                            streamingMouthStates[assistantId] =
-                                lastCharacter?.isLetterOrDigit() == true && visible.length % 3 != 0
+                            streamingAssistantTexts[assistantId] = streamed.toString()
                         }
                     } catch (streamError: Exception) {
                         if (streamed.isNotEmpty()) streamed.toString()
@@ -313,6 +309,7 @@ fun NovaApp() {
                 val createdAt = System.currentTimeMillis()
                 if (streamingAssistantTexts[assistantId].orEmpty().isNotBlank()) {
                     streamedReplyTimestamps[assistantId] = createdAt
+                    streamingAssistantComplete[assistantId] = true
                 }
                 val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
                     ChatMessage(role = "assistant", text = reply, createdAt = createdAt)
@@ -322,8 +319,10 @@ fun NovaApp() {
                 chatErrors[assistantId] = error.message
                     ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
             } finally {
-                streamingAssistantTexts.remove(assistantId)
-                streamingMouthStates[assistantId] = false
+                if (streamingAssistantTexts[assistantId].isNullOrBlank()) {
+                    streamingAssistantTexts.remove(assistantId)
+                    streamingAssistantComplete.remove(assistantId)
+                }
                 sendingAssistantIds = sendingAssistantIds - assistantId
             }
         }
@@ -428,8 +427,12 @@ fun NovaApp() {
                             panelAlpha = preferences.panelAlpha,
                             messages = activeChat,
                             streamingText = streamingAssistantTexts[activeAssistant.id].orEmpty(),
-                            streamingMouthOpen = streamingMouthStates[activeAssistant.id] == true,
+                            streamingComplete = streamingAssistantComplete[activeAssistant.id] == true,
                             streamedReplyTimestamp = streamedReplyTimestamps[activeAssistant.id],
+                            onStreamingDisplayed = {
+                                streamingAssistantTexts.remove(activeAssistant.id)
+                                streamingAssistantComplete.remove(activeAssistant.id)
+                            },
                             provider = activeAssistant.provider.ifBlank { preferences.provider },
                             offlineMode = secrets.read(activeAssistant.provider.ifBlank { preferences.provider }).isNullOrBlank(),
                             sending = activeAssistantSending,
@@ -890,8 +893,9 @@ private fun YukiPage(
     panelAlpha: Float,
     messages: List<ChatMessage>,
     streamingText: String,
-    streamingMouthOpen: Boolean,
+    streamingComplete: Boolean,
     streamedReplyTimestamp: Long?,
+    onStreamingDisplayed: () -> Unit,
     provider: String,
     offlineMode: Boolean,
     sending: Boolean,
@@ -927,7 +931,7 @@ private fun YukiPage(
     }
 
     val streamScrollBucket = streamingText.length / 36
-    LaunchedEffect(assistant.id, messages.size, sending, error, streamScrollBucket) {
+    LaunchedEffect(assistant.id, messages.size, sending, error, streamScrollBucket, streamingComplete) {
         val itemCount = messages.size +
             (if (messages.isEmpty()) 1 else 0) +
             (if (streamingText.isNotBlank()) 1 else 0) +
@@ -936,7 +940,7 @@ private fun YukiPage(
         if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
     }
 
-    val speakingNow = if (streamingText.isNotBlank()) streamingMouthOpen else mouthOpen
+    val speakingNow = mouthOpen
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AssistantChibiAvatar(
@@ -1030,8 +1034,10 @@ private fun YukiPage(
             ) { index, message ->
                 val fromUser = message.role == "user"
                 val messageKey = chatMessageKey(index, message)
+                val isBeingShownAsStream = streamingText.isNotBlank() &&
+                    message.role == "assistant" && message.createdAt == streamedReplyTimestamp
                 val animateThisMessage = !fromUser && messageKey == activeTypewriterKey
-                AnimatedVisibility(
+                if (!isBeingShownAsStream) AnimatedVisibility(
                     visible = true,
                     enter = fadeIn(animationSpec = tween(170)) +
                         slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 10 })
@@ -1094,7 +1100,7 @@ private fun YukiPage(
                         AssistantChibiAvatar(
                             assistant,
                             42.dp,
-                            speaking = streamingMouthOpen,
+                            speaking = mouthOpen,
                             mouthAnimationEnabled = assistant.mouthAnimationEnabled
                         )
                         Surface(
@@ -1106,7 +1112,17 @@ private fun YukiPage(
                             Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
                                 Text(assistant.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(3.dp))
-                                Text(streamingText, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                StreamingQueueText(
+                                    streamKey = assistant.id,
+                                    text = streamingText,
+                                    speedMs = assistant.typingSpeedMs,
+                                    complete = streamingComplete,
+                                    onMouthState = { mouthOpen = it },
+                                    onFinished = {
+                                        mouthOpen = false
+                                        onStreamingDisplayed()
+                                    }
+                                )
                             }
                         }
                     }
@@ -1279,6 +1295,65 @@ private fun TypewriterText(
 
 private fun chatMessageKey(index: Int, message: ChatMessage): String =
     message.createdAt.toString() + "_" + message.role + "_" + index
+
+@Composable
+private fun StreamingQueueText(
+    streamKey: String,
+    text: String,
+    speedMs: Int,
+    complete: Boolean,
+    onMouthState: (Boolean) -> Unit,
+    onFinished: () -> Unit
+) {
+    var visibleCodePoints by remember(streamKey) { mutableStateOf(0) }
+    val latestText by rememberUpdatedState(text)
+    val latestComplete by rememberUpdatedState(complete)
+    val latestMouthState by rememberUpdatedState(onMouthState)
+    val latestFinished by rememberUpdatedState(onFinished)
+
+    LaunchedEffect(streamKey) {
+        val safeSpeed = speedMs.coerceIn(10, 70)
+        while (true) {
+            val currentText = latestText
+            val total = currentText.codePointCount(0, currentText.length)
+            if (visibleCodePoints < total) {
+                val currentCount = visibleCodePoints
+                val step = if (safeSpeed <= 16) 2 else 1
+                val nextCount = (currentCount + step).coerceAtMost(total)
+                val prefix = codePointPrefix(currentText, nextCount)
+                val lastCodePoint = currentText.codePointBefore(prefix.length)
+                latestMouthState(
+                    Character.isLetterOrDigit(lastCodePoint) && currentCount % 3 != 1
+                )
+                visibleCodePoints = nextCount
+                val pause = when (lastCodePoint) {
+                    '.'.code, '!'.code, '?'.code, '…'.code -> 150L
+                    ','.code, ';'.code, ':'.code -> 85L
+                    '
+'.code -> 70L
+                    else -> 0L
+                }
+                val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
+                delay(safeSpeed.toLong() * (nextCount - currentCount) + pause + spaceDelay)
+            } else if (latestComplete) {
+                latestMouthState(false)
+                latestFinished()
+                break
+            } else {
+                latestMouthState(false)
+                delay(24L)
+            }
+        }
+    }
+
+    Text(
+        text = codePointPrefix(text, visibleCodePoints),
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.Medium
+    )
+}
 
 @Composable
 private fun LibraryPage(

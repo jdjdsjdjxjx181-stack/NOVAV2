@@ -53,7 +53,9 @@ data class AssistantProfile(
     val typingSpeedMs: Int = 22,
     val mouthAnimationEnabled: Boolean = true,
     val mouthX: Float = 0.5f,
-    val mouthY: Float = 0.58f
+    val mouthY: Float = 0.58f,
+    val replyTextHex: String = "#F5F1FF",
+    val apiEnabled: Boolean = false
 )
 
 /** Stable, collision-resistant SharedPreferences namespace for one assistant's chat. */
@@ -73,6 +75,8 @@ val DefaultYuki = AssistantProfile(
     isBuiltIn = true,
     typingSpeedMs = 22,
     mouthAnimationEnabled = true,
-    mouthX = 0.502f,
-    mouthY = 0.43f
+    mouthX = 0.5f,
+    mouthY = 0.4f,
+    replyTextHex = "#F5F1FF",
+    apiEnabled = false
 )

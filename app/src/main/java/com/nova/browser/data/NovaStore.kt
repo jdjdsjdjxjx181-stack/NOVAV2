@@ -203,7 +203,9 @@ class NovaStore(context: Context) {
             model = stored.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
             isBuiltIn = true,
             typingSpeedMs = stored.optInt("typingSpeedMs", DefaultYuki.typingSpeedMs).coerceIn(10, 70),
-            mouthAnimationEnabled = stored.optBoolean("mouthAnimationEnabled", DefaultYuki.mouthAnimationEnabled)
+            mouthAnimationEnabled = stored.optBoolean("mouthAnimationEnabled", DefaultYuki.mouthAnimationEnabled),
+            mouthX = DefaultYuki.mouthX,
+            mouthY = DefaultYuki.mouthY
         )
         // Upgrade only the shipped legacy defaults. Preserve any custom Yuki persona.
         if (profile.personality != stored.optString("personality") ||

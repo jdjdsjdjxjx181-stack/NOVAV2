@@ -183,8 +183,8 @@ fun NovaApp() {
     val webViews = remember { mutableStateMapOf<String, WebView>() }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
-    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model) { !secrets.read(it).isNullOrBlank() }) }
-    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model) { !secrets.read(it).isNullOrBlank() }) }
+    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model) { !secrets.read(it, "yuki").isNullOrBlank() }) }
+    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model) { false }) }
     val assistantChats = remember {
         mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
     }
@@ -201,7 +201,7 @@ fun NovaApp() {
     val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
     val activeModel = activeAssistant.model.ifBlank { preferences.model }
     val activeOfflineMode = !activeAssistant.apiEnabled
-    val activeApiKeyAvailable = !secrets.read(activeProvider).isNullOrBlank()
+    val activeApiKeyAvailable = !secrets.read(activeProvider, activeAssistant.id).isNullOrBlank()
     val activeChat = assistantChats[activeAssistant.id].orEmpty()
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
@@ -296,7 +296,7 @@ fun NovaApp() {
                 val reply = if (!targetAssistant.apiEnabled) {
                     OfflineAssistantReplies.reply(targetAssistant, message)
                 } else {
-                    val apiKey = secrets.read(provider)?.takeIf { it.isNotBlank() }
+                    val apiKey = secrets.read(provider, assistantId)?.takeIf { it.isNotBlank() }
                         ?: throw IllegalStateException("API-режим включён, но ключ для $provider не найден. Добавь и проверь ключ в настройках или переключись в офлайн-режим.")
                     val systemPrompt = "Ты — " + targetAssistant.name +
                         ". Характер: " + targetAssistant.personality +
@@ -378,7 +378,7 @@ fun NovaApp() {
             return
         }
         val provider = profile.provider.ifBlank { preferences.provider }
-        val apiKey = secrets.read(provider)?.takeIf { it.isNotBlank() }
+        val apiKey = secrets.read(provider, assistantId)?.takeIf { it.isNotBlank() }
         if (apiKey == null) {
             chatErrors[assistantId] = "Не удалось включить API: ключ для $provider отсутствует. Добавь и проверь его в настройках NOVA."
             return
@@ -434,7 +434,7 @@ fun NovaApp() {
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
     LaunchedEffect(Unit) {
-        delay(1_350L)
+        delay(2_800L)
         showWelcomeOverlay = false
     }
 
@@ -451,18 +451,19 @@ fun NovaApp() {
     } else {
         darkColorScheme(
             primary = accent,
-            onPrimary = Color(0xFF1D1233),
-            secondary = Color(0xFFC7B4FF),
-            background = Color(0xFF0B0712),
-            surface = Color(0xFF171020),
-            onSurface = Color(0xFFF1EAFB)
+            onPrimary = Color(0xFF1C1232),
+            secondary = Color(0xFFD4C2FF),
+            background = Color(0xFF080619),
+            surface = Color(0xFF231947),
+            surfaceVariant = Color(0xFF31245D),
+            onSurface = Color(0xFFF7F2FF)
         )
     }
 
     val backgroundGradient = if (preferences.theme == "light") {
         listOf(Color(0xFFF9F6FF), Color(0xFFEDE6F7), Color(0xFFFFFBFF))
     } else {
-        listOf(Color(0xFF090611), Color(0xFF160D27), Color(0xFF090611))
+        listOf(Color(0xFF070616), Color(0xFF15133D), Color(0xFF0A0924))
     }
 
     MaterialTheme(colorScheme = colors) {

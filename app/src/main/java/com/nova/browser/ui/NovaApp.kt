@@ -657,14 +657,19 @@ fun NovaApp() {
                                     )
                                 )
                                 Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 25.dp, vertical = 30.dp),
+                                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                                    verticalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    Text("✦", fontSize = 36.sp, color = Color(0xFFC9AEFF), textAlign = TextAlign.Center)
+                                    Image(
+                                        painter = painterResource(R.drawable.yuki_avatar),
+                                        contentDescription = "Юки",
+                                        modifier = Modifier.size(112.dp).clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
                                     Text(
                                         "Привет!",
-                                        fontSize = 34.sp,
+                                        fontSize = 35.sp,
                                         fontFamily = FontFamily.Cursive,
                                         fontStyle = FontStyle.Italic,
                                         fontWeight = FontWeight.Bold,
@@ -673,30 +678,49 @@ fun NovaApp() {
                                     )
                                     Text(
                                         "Чем займёмся?",
-                                        fontSize = 21.sp,
+                                        fontSize = 22.sp,
                                         fontFamily = FontFamily.Cursive,
                                         fontStyle = FontStyle.Italic,
-                                        color = Color(0xFFE0D2FF),
+                                        color = Color(0xFFE5D9FF),
                                         textAlign = TextAlign.Center
                                     )
                                     HorizontalDivider(
-                                        Modifier.padding(horizontal = 35.dp, vertical = 5.dp),
-                                        color = Color(0x88C7AEFF)
+                                        Modifier.padding(horizontal = 45.dp, vertical = 3.dp),
+                                        color = Color(0x99C7AEFF)
                                     )
                                     Text(
-                                        "NOVA",
-                                        fontSize = 15.sp,
+                                        "Твой браузер. Твои правила.",
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 4.sp,
+                                        letterSpacing = 0.4.sp,
                                         color = Color.White
                                     )
                                     Text(
-                                        "Твой браузер. Твои правила. Твой ИИ-помощник.",
+                                        "Поиск, общение и новые открытия — в одном месте.",
                                         fontSize = 12.sp,
-                                        color = Color(0xFFD8D0EA),
+                                        color = Color(0xFFE0D9F0),
                                         textAlign = TextAlign.Center,
                                         lineHeight = 18.sp
                                     )
+                                    Button(
+                                        onClick = {
+                                            showWelcomeOverlay = false
+                                            page = NovaPage.Yuki
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF8155EE),
+                                            contentColor = Color.White
+                                        )
+                                    ) {
+                                        Text("Начнём", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    TextButton(
+                                        onClick = { showWelcomeOverlay = false },
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("Позже", color = Color(0xFFD8C7FF), fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }

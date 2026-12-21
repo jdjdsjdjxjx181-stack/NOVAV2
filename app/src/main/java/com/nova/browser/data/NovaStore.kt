@@ -16,6 +16,7 @@ class NovaStore(context: Context) {
             panelAlpha = json.optDouble("panelAlpha", 0.88).toFloat().coerceIn(0.35f, 1f),
             cornerRadius = json.optDouble("cornerRadius", 22.0).toFloat().coerceIn(8f, 36f),
             uiScale = json.optDouble("uiScale", 1.0).toFloat().coerceIn(0.85f, 1.15f),
+            iconAlpha = json.optDouble("iconAlpha", 1.0).toFloat().coerceIn(0.05f, 1f),
             wallpaperUri = json.optString("wallpaperUri").takeIf { it.isNotBlank() && it != "null" },
             searchEngine = json.optString("searchEngine", "DuckDuckGo"),
             provider = json.optString("provider", "DeepSeek"),
@@ -31,6 +32,7 @@ class NovaStore(context: Context) {
             .put("panelAlpha", value.panelAlpha.toDouble())
             .put("cornerRadius", value.cornerRadius.toDouble())
             .put("uiScale", value.uiScale.toDouble())
+            .put("iconAlpha", value.iconAlpha.toDouble())
             .put("wallpaperUri", value.wallpaperUri)
             .put("searchEngine", value.searchEngine)
             .put("provider", value.provider)

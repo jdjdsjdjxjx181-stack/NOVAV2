@@ -680,13 +680,14 @@ private fun createWebView(
                     """
                     (function() {
                         var selectors = [
-                            'form[role="search"]',
+                            '[role="search"]',
                             'form#search_form', '#search_form',
                             'form#sb_form', '#sb_form',
                             'form#tsf', '#tsf',
                             'form#searchform', '#searchform',
                             'form[action*="/search"]'
                         ];
+                        var searchSelector = selectors.join(',');
 
                         function setImportant(element, property, value) {
                             if (element.style.getPropertyValue(property) !== value ||
@@ -695,8 +696,18 @@ private fun createWebView(
                             }
                         }
 
-                        function hideProviderSearch() {
-                            document.querySelectorAll(selectors.join(',')).forEach(function(searchForm) {
+                        function hideProviderSearch(root) {
+                            if (!root || !root.querySelectorAll) return;
+
+                            var candidates = [];
+                            if (root.nodeType === 1 && root.matches && root.matches(searchSelector)) {
+                                candidates.push(root);
+                            }
+                            Array.prototype.forEach.call(root.querySelectorAll(searchSelector), function(searchForm) {
+                                candidates.push(searchForm);
+                            });
+
+                            candidates.forEach(function(searchForm) {
                                 setImportant(searchForm, 'display', 'none');
                                 setImportant(searchForm, 'visibility', 'hidden');
                                 setImportant(searchForm, 'height', '0');
@@ -706,14 +717,24 @@ private fun createWebView(
                             });
                         }
 
-                        hideProviderSearch();
+                        hideProviderSearch(document);
                         if (!window.__novaSearchObserver && document.documentElement) {
-                            window.__novaSearchObserver = new MutationObserver(hideProviderSearch);
+                            window.__novaSearchObserver = new MutationObserver(function(mutations) {
+                                mutations.forEach(function(mutation) {
+                                    if (mutation.type === 'childList') {
+                                        Array.prototype.forEach.call(mutation.addedNodes, function(node) {
+                                            hideProviderSearch(node);
+                                        });
+                                    } else if (mutation.type === 'attributes') {
+                                        hideProviderSearch(mutation.target);
+                                    }
+                                });
+                            });
                             window.__novaSearchObserver.observe(document.documentElement, {
                                 childList: true,
                                 subtree: true,
                                 attributes: true,
-                                attributeFilter: ['class', 'style']
+                                attributeFilter: ['class', 'style', 'id', 'role', 'action']
                             });
                         }
                     })();

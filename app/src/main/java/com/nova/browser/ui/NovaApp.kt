@@ -181,6 +181,10 @@ fun NovaApp() {
 
     fun navigate(url: String) {
         if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
+            webViews[activeTabId]?.let { view ->
+                view.stopLoading()
+                view.loadUrl("about:blank")
+            }
             updateTab(activeTabId) { it.copy(url = "about:blank", title = "Новая вкладка") }
             page = NovaPage.Browser
             return
@@ -671,6 +675,10 @@ private fun createWebView(
             onUrlChanged(url)
         }
         override fun onPageFinished(view: WebView, url: String) {
+            if (url.equals("about:blank", ignoreCase = true)) {
+                view.clearHistory()
+                return
+            }
             val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
             val isGoogleSearch = host.matches(Regex("^(www\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?$"))
             val isDuckSearch = host == "duck.com" || host == "duckduckgo.com" || host.endsWith(".duckduckgo.com")

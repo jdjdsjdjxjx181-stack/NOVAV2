@@ -1292,7 +1292,7 @@ private fun YukiChibiModel(
             Box(
                 modifier = Modifier
                     .offset(
-                        x = size * 0.531f - 2.4.dp,
+                        x = size * 0.502f - 2.4.dp,
                         y = size * 0.43f - 2.8.dp
                     )
                     .size(width = mouthWidth.dp, height = mouthHeight.dp)

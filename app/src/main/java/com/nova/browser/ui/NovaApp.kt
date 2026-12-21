@@ -889,9 +889,10 @@ private fun YukiPage(
                 Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("${provider} · ИИ-помощник", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
-            IconButton(onClick = onClear) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
+            IconButton(onClick = onClear, enabled = !sending) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
         }
         Surface(
+            modifier = Modifier.animateContentSize(animationSpec = tween(180)),
             color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
@@ -921,26 +922,35 @@ private fun YukiPage(
                     }
                 }
             }
-            itemsIndexed(messages) { index, message ->
+            itemsIndexed(
+                messages,
+                key = { index, message -> "${message.createdAt}_${message.role}_$index" }
+            ) { index, message ->
                 val fromUser = message.role == "user"
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
-                    val bubbleColor = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                    val bubbleTextColor = if (fromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                    Surface(
-                        color = bubbleColor.copy(alpha = panelAlpha),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.widthIn(max = 320.dp)
-                    ) {
-                        Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = bubbleTextColor.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                message.text,
-                                fontSize = 15.sp,
-                                lineHeight = 23.sp,
-                                color = bubbleTextColor,
-                                fontWeight = FontWeight.Medium
-                            )
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(animationSpec = tween(170)) +
+                        slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 10 })
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
+                        val bubbleColor = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        val bubbleTextColor = if (fromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        Surface(
+                            modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(180)),
+                            color = bubbleColor.copy(alpha = panelAlpha),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = bubbleTextColor.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    message.text,
+                                    fontSize = 15.sp,
+                                    lineHeight = 23.sp,
+                                    color = bubbleTextColor,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
@@ -962,7 +972,11 @@ private fun YukiPage(
             }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(20.dp)) {
+        Surface(
+            modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+            shape = RoundedCornerShape(20.dp)
+        ) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = input,
@@ -1167,7 +1181,10 @@ private fun AssistantEditorDialog(
                 OutlinedTextField(personality, { personality = it }, label = { Text("Характер") }, minLines = 2)
                 OutlinedTextField(style, { style = it }, label = { Text("Стиль общения") }, minLines = 2)
                 Text("ИИ-провайдер этого помощника", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf("DeepSeek", "Groq", "Google Gemini").forEach { option ->
                         FilterChip(
                             selected = provider == option,
@@ -1224,7 +1241,7 @@ private fun AssistantEditorDialog(
                         )
                     }
                 },
-                enabled = name.isNotBlank() && personality.isNotBlank()
+                enabled = name.isNotBlank() && personality.isNotBlank() && model.isNotBlank()
             ) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }

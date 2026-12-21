@@ -637,27 +637,66 @@ fun NovaApp() {
                         contentAlignment = Alignment.Center
                     ) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                            color = Color(0xD90C0818),
-                            shape = RoundedCornerShape(28.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                            shadowElevation = 22.dp
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 25.dp),
+                            color = Color(0xC9100B25),
+                            shape = RoundedCornerShape(32.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99D8C8FF)),
+                            shadowElevation = 28.dp
                         ) {
-                            Column(
-                                Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "Привет! Чем займемся?",
-                                    fontSize = 30.sp,
-                                    fontFamily = FontFamily.Cursive,
-                                    fontStyle = FontStyle.Italic,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center
+                            Box {
+                                Box(
+                                    Modifier.matchParentSize().background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(0x554E36A0),
+                                                Color(0x221A2868),
+                                                Color(0x663B1A65)
+                                            )
+                                        )
+                                    )
                                 )
-                                Text("NOVA · браузер и личный ИИ-помощник", fontSize = 11.sp, color = Color.White.copy(alpha = 0.80f))
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 25.dp, vertical = 30.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                                ) {
+                                    Text("✦", fontSize = 36.sp, color = Color(0xFFC9AEFF), textAlign = TextAlign.Center)
+                                    Text(
+                                        "Привет!",
+                                        fontSize = 34.sp,
+                                        fontFamily = FontFamily.Cursive,
+                                        fontStyle = FontStyle.Italic,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        "Чем займёмся?",
+                                        fontSize = 21.sp,
+                                        fontFamily = FontFamily.Cursive,
+                                        fontStyle = FontStyle.Italic,
+                                        color = Color(0xFFE0D2FF),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 35.dp, vertical = 5.dp),
+                                        color = Color(0x88C7AEFF)
+                                    )
+                                    Text(
+                                        "NOVA",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 4.sp,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        "Твой браузер. Твои правила. Твой ИИ-помощник.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFFD8D0EA),
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 18.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -1534,8 +1573,10 @@ private fun YukiChibiModel(
             mouthPulse.animateTo(0f, animationSpec = tween(100))
         }
     }
-    val mouthWidth = if (speaking && mouthAnimationEnabled) size * (4.8f / 108f) else 0.dp
-    val mouthHeight = if (speaking && mouthAnimationEnabled) size * ((1.8f + mouthPulse.value * 4.1f) / 108f) else 0.dp
+    // Keep the original mouth anchor (136/256, 105/240) exactly in place.
+    // Only reduce the overlay dimensions so it follows the artwork more naturally.
+    val mouthWidth = if (speaking && mouthAnimationEnabled) size * (3.4f / 108f) else 0.dp
+    val mouthHeight = if (speaking && mouthAnimationEnabled) size * ((1.2f + mouthPulse.value * 2.8f) / 108f) else 0.dp
     val mouthCenterX = size * (136f / 256f)
     val imageHeight = size * (240f / 256f)
     val imageTop = (size - imageHeight) / 2f
@@ -1925,10 +1966,11 @@ private fun AssistantConnectionDialog(
     onOpenKeys: () -> Unit,
     onSave: (AssistantProfile) -> Unit
 ) {
-    val providers = listOf("DeepSeek", "Groq", "Google Gemini")
+    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI")
     fun suggestedModel(providerName: String): String = when (providerName) {
         "DeepSeek" -> "deepseek-flash"
         "Groq" -> "openai/gpt-oss-120b"
+        "OpenAI" -> "gpt-4o-mini"
         else -> "gemini-3.8-flash"
     }
     var provider by remember(profile.id, profile.provider) {
@@ -2070,6 +2112,7 @@ private fun AssistantEditorDialog(
                                 model = when (option) {
                                     "DeepSeek" -> "deepseek-flash"
                                     "Groq" -> "openai/gpt-oss-120b"
+                                    "OpenAI" -> "gpt-4o-mini"
                                     else -> "gemini-3.8-flash"
                                 }
                             },
@@ -2199,7 +2242,7 @@ private fun SettingsPage(
     onPickWallpaper: () -> Unit,
     onReset: () -> Unit
 ) {
-    val providers = listOf("DeepSeek", "Groq", "Google Gemini")
+    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI")
     val engines = listOf("Google", "DuckDuckGo", "Bing")
     val keyDrafts = remember { mutableStateMapOf<String, String>() }
     val savedKeyState = remember { mutableStateMapOf<String, Boolean>() }

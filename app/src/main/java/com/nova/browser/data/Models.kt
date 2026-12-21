@@ -75,8 +75,8 @@ val DefaultYuki = AssistantProfile(
     isBuiltIn = true,
     typingSpeedMs = 22,
     mouthAnimationEnabled = true,
-    mouthX = 0.5f,
-    mouthY = 0.4f,
+    mouthX = 0.53125f,
+    mouthY = 0.4375f,
     replyTextHex = "#F5F1FF",
     apiEnabled = false
 )

@@ -9,12 +9,17 @@ object BrowserUtils {
         if (value.isEmpty()) return homeUrl(engine)
         if (value.startsWith("https://", true) || value.startsWith("http://", true)) return value
 
-        val looksLikeDomain = value.matches(
-            Regex("(?i)^(?:[a-z0-9-]+\\.)+[a-z0-9-]+(?::[0-9]{1,5})?(?:[/?#].*)?$")
-        ) || value.matches(
+        val isLocalAddress = value.matches(
             Regex("(?i)^localhost(?::[0-9]{1,5})?(?:[/?#].*)?$")
         ) || value.matches(
+            Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?::[0-9]{1,5})?(?:[/?#].*)?$")
+        ) || value.matches(
             Regex("^\\[[0-9a-fA-F:]+\\](?::[0-9]{1,5})?(?:[/?#].*)?$")
+        )
+        if (isLocalAddress) return "http://$value"
+
+        val looksLikeDomain = value.matches(
+            Regex("(?i)^(?:[a-z0-9-]+\\.)+[a-z0-9-]+(?::[0-9]{1,5})?(?:[/?#].*)?$")
         )
         if (looksLikeDomain) return "https://$value"
 

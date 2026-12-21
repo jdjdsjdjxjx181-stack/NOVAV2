@@ -35,14 +35,14 @@ class BrowserUtilsTest {
 
     @Test
     fun recognizesLocalhostAndPortsAsAddresses() {
-        assertEquals("https://localhost", BrowserUtils.resolveAddress("localhost", "Google"))
-        assertEquals("https://localhost:8080/app", BrowserUtils.resolveAddress("localhost:8080/app", "Google"))
+        assertEquals("http://localhost", BrowserUtils.resolveAddress("localhost", "Google"))
+        assertEquals("http://localhost:8080/app", BrowserUtils.resolveAddress("localhost:8080/app", "Google"))
     }
 
     @Test
     fun recognizesIpv4AndIpv6AddressesWithPorts() {
-        assertEquals("https://192.168.1.25:3000", BrowserUtils.resolveAddress("192.168.1.25:3000", "Bing"))
-        assertEquals("https://[::1]:8080", BrowserUtils.resolveAddress("[::1]:8080", "DuckDuckGo"))
+        assertEquals("http://192.168.1.25:3000", BrowserUtils.resolveAddress("192.168.1.25:3000", "Bing"))
+        assertEquals("http://[::1]:8080", BrowserUtils.resolveAddress("[::1]:8080", "DuckDuckGo"))
     }
 
     @Test

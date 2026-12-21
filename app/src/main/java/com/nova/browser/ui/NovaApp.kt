@@ -1,4 +1,5 @@
 package com.nova.browser.ui
+import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
 import android.content.Intent
@@ -24,7 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -280,7 +281,7 @@ fun NovaApp() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.safeDrawing,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 NovaNavigationBar(current = page, onSelect = { page = it })
             }

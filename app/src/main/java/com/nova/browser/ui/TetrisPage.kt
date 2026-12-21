@@ -117,7 +117,7 @@ private fun TetrisState.move(dx: Int, dy: Int): TetrisState {
 }
 
 private fun TetrisState.rotatePiece(): TetrisState {
-    if (paused || gameOver) return this
+    if (paused || gameOver || active.type == 3) return this
     val candidates = listOf(0, -1, 1, -2, 2)
     val rotated = candidates
         .map { shift -> active.copy(x = active.x + shift, rotation = (active.rotation + 1) % 4) }

@@ -283,7 +283,7 @@ fun NovaApp() {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                NovaNavigationBar(current = page, onSelect = { page = it })
+                NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, onSelect = { page = it })
             }
         ) { innerPadding ->
             Box(
@@ -402,7 +402,7 @@ fun NovaApp() {
 }
 
 @Composable
-private fun NovaNavigationBar(current: NovaPage, onSelect: (NovaPage) -> Unit) {
+private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, onSelect: (NovaPage) -> Unit) {
     NavigationBar(containerColor = Color(0xFF100B19).copy(alpha = 0.96f), tonalElevation = 0.dp) {
         val items = listOf(
             Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
@@ -417,11 +417,11 @@ private fun NovaNavigationBar(current: NovaPage, onSelect: (NovaPage) -> Unit) {
                 onClick = { onSelect(target) },
                 icon = {
                     when (target) {
-                        NovaPage.Browser -> Icon(painterResource(R.drawable.nav_search_nova), contentDescription = label)
-                        NovaPage.Yuki -> Icon(painterResource(R.drawable.nav_assistant_nova), contentDescription = label)
-                        NovaPage.Library -> Icon(painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label)
-                        NovaPage.Settings -> Icon(painterResource(R.drawable.nav_settings_nova), contentDescription = label)
-                        else -> Icon(icon, contentDescription = label)
+                        NovaPage.Browser -> Icon(painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        NovaPage.Yuki -> Icon(painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        NovaPage.Library -> Icon(painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        NovaPage.Settings -> Icon(painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        else -> Icon(icon, contentDescription = label, modifier = Modifier.alpha(iconAlpha))
                     }
                 },
                 label = { Text(label, fontSize = 10.sp, maxLines = 1) }
@@ -1147,6 +1147,7 @@ private fun SettingsPage(
                 SliderLine("Прозрачность панелей", preferences.panelAlpha, 0.35f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
                 SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
                 SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
+                SliderLine("Прозрачность иконок", preferences.iconAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(iconAlpha = it)) }, display = "${(preferences.iconAlpha * 100).toInt()}%")
             }
         }
         item {

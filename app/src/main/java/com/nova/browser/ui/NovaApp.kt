@@ -2129,12 +2129,13 @@ private fun AssistantConnectionDialog(
     onOpenKeys: () -> Unit,
     onSave: (AssistantProfile) -> Unit
 ) {
-    val providers = listOf("DeepSeek", "OpenAI", "Google Gemini", "Groq")
+    val providers = listOf("DeepSeek", "OpenAI", "Google Gemini", "Groq", "Claude")
     val scope = rememberCoroutineScope()
     fun suggestedModel(providerName: String): String = when (providerName) {
         "DeepSeek" -> "deepseek-flash"
         "OpenAI" -> "gpt-4o-mini"
         "Groq" -> "openai/gpt-oss-120b"
+        "Claude" -> "claude-sonnet-4-5"
         else -> "gemini-3.8-flash"
     }
 
@@ -2410,7 +2411,7 @@ private fun AssistantEditorDialog(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI").forEach { option ->
+                    listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI", "Claude").forEach { option ->
                         FilterChip(
                             selected = provider == option,
                             onClick = {
@@ -2419,6 +2420,7 @@ private fun AssistantEditorDialog(
                                     "DeepSeek" -> "deepseek-flash"
                                     "Groq" -> "openai/gpt-oss-120b"
                                     "OpenAI" -> "gpt-4o-mini"
+                                    "Claude" -> "claude-sonnet-4-5"
                                     else -> "gemini-3.8-flash"
                                 }
                             },
@@ -2548,7 +2550,7 @@ private fun SettingsPage(
     onPickWallpaper: () -> Unit,
     onReset: () -> Unit
 ) {
-    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI")
+    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI", "Claude")
     val engines = listOf("Google", "DuckDuckGo", "Bing")
     val keyDrafts = remember { mutableStateMapOf<String, String>() }
     val savedKeyState = remember { mutableStateMapOf<String, Boolean>() }
@@ -2593,6 +2595,7 @@ private fun SettingsPage(
         "DeepSeek" -> "deepseek-flash"
         "Groq" -> "openai/gpt-oss-120b"
         "OpenAI" -> "gpt-4o-mini"
+        "Claude" -> "claude-sonnet-4-5"
         else -> "gemini-3.8-flash"
     }
 
@@ -2632,6 +2635,7 @@ private fun SettingsPage(
                                     "DeepSeek" -> "deepseek-flash"
                                     "Groq" -> "openai/gpt-oss-120b"
                                     "OpenAI" -> "gpt-4o-mini"
+                                    "Claude" -> "claude-sonnet-4-5"
                                     else -> "gemini-3.8-flash"
                                 }))
                             },

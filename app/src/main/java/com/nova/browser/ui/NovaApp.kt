@@ -961,7 +961,34 @@ private fun SettingsPage(
     val engines = listOf("Google", "DuckDuckGo", "Bing")
     val keyDrafts = remember { mutableStateMapOf<String, String>() }
     val savedKeyState = remember { mutableStateMapOf<String, Boolean>() }
+    val availableModels = remember { mutableStateMapOf<String, List<String>>() }
+    val validationMessages = remember { mutableStateMapOf<String, String>() }
+    val checkingProviders = remember { mutableStateMapOf<String, Boolean>() }
+    val scope = rememberCoroutineScope()
     var engineMenu by remember { mutableStateOf(false) }
+
+    fun validateProviderKey(provider: String, key: String) {
+        if (key.isBlank()) {
+            validationMessages[provider] = "Сначала введи API-ключ."
+            return
+        }
+        checkingProviders[provider] = true
+        validationMessages[provider] = "Проверяю ключ и получаю список моделей…"
+        scope.launch {
+            try {
+                val models = AiClient.listModels(provider, key)
+                availableModels[provider] = models
+                validationMessages[provider] = "Ключ действителен. Доступно моделей: ${models.size}."
+                if (provider == preferences.provider && preferences.model !in models) {
+                    onPreferencesChange(preferences.copy(model = models.first()))
+                }
+            } catch (error: Exception) {
+                validationMessages[provider] = error.message ?: "Проверка ключа не прошла."
+            } finally {
+                checkingProviders[provider] = false
+            }
+        }
+    }
     val suggestedModels = when (preferences.provider) {
         "DeepSeek" -> "deepseek-flash"
         "Groq" -> "openai/gpt-oss-120b"
@@ -1008,15 +1035,33 @@ private fun SettingsPage(
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = preferences.model,
-                    onValueChange = { onPreferencesChange(preferences.copy(model = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Модель") },
-                    placeholder = { Text(suggestedModels) },
-                    singleLine = true
-                )
-                Text("Название модели можно изменить вручную, если провайдер обновит список.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                val modelsForProvider = availableModels[preferences.provider].orEmpty()
+                if (modelsForProvider.isNotEmpty()) {
+                    Text("Модели, доступные по ключу", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        modelsForProvider.chunked(2).forEach { group ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                group.forEach { modelName ->
+                                    FilterChip(
+                                        selected = preferences.model == modelName,
+                                        onClick = { onPreferencesChange(preferences.copy(model = modelName)) },
+                                        label = { Text(modelName, fontSize = 9.sp, maxLines = 1) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = preferences.model,
+                        onValueChange = { onPreferencesChange(preferences.copy(model = it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Модель") },
+                        placeholder = { Text(suggestedModels) },
+                        singleLine = true
+                    )
+                    Text("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                }
             }
         }
         item {
@@ -1040,19 +1085,46 @@ private fun SettingsPage(
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                if (draft.isNotBlank()) {
-                                    secrets.save(provider, draft)
-                                    keyDrafts[provider] = ""
-                                    savedKeyState[provider] = true
-                                }
-                            }, enabled = draft.isNotBlank()) { Text("Сохранить ключ") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = {
+                                    validateProviderKey(provider, draft)
+                                    scope.launch {
+                                        try {
+                                            val models = AiClient.listModels(provider, draft)
+                                            secrets.save(provider, draft)
+                                            keyDrafts[provider] = ""
+                                            savedKeyState[provider] = true
+                                            availableModels[provider] = models
+                                            validationMessages[provider] = "Ключ проверен и сохранён. Моделей: ${models.size}."
+                                            if (provider == preferences.provider && preferences.model !in models) {
+                                                onPreferencesChange(preferences.copy(model = models.first()))
+                                            }
+                                        } catch (_: Exception) {
+                                            // The validation message above is shown to the user; invalid keys are never saved.
+                                        }
+                                    }
+                                },
+                                enabled = draft.isNotBlank() && checkingProviders[provider] != true
+                            ) { Text(if (checkingProviders[provider] == true) "Проверка…" else "Проверить и сохранить") }
+                            TextButton(
+                                onClick = { validateProviderKey(provider, secrets.read(provider).orEmpty()) },
+                                enabled = saved && checkingProviders[provider] != true
+                            ) { Text("Проверить") }
                             TextButton(onClick = {
                                 secrets.delete(provider)
                                 keyDrafts[provider] = ""
                                 savedKeyState[provider] = false
+                                availableModels.remove(provider)
+                                validationMessages.remove(provider)
                             }, enabled = saved) { Text("Удалить") }
+                        }
+                        validationMessages[provider]?.let { message ->
+                            Text(
+                                message,
+                                fontSize = 10.sp,
+                                color = if (message.startsWith("Ключ действителен") || message.startsWith("Ключ проверен")) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary
+                            )
                         }
                     }
                     if (provider != providers.last()) HorizontalDivider(color = Color.White.copy(alpha = 0.08f))

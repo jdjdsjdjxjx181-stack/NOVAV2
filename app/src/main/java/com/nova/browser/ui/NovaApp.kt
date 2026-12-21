@@ -1186,6 +1186,66 @@ private fun BrowserPage(
                             Text("▦  Тетрис", Modifier.padding(12.dp), color = Color.White, fontSize = 11.sp)
                         }
                     }
+                    Text(
+                        "Быстрый доступ",
+                        color = Color(0xFFE7DDFF),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        listOf(
+                            "Google" to "https://www.google.com",
+                            "YouTube" to "https://www.youtube.com",
+                            "Discord" to "https://discord.com",
+                            "GitHub" to "https://github.com"
+                        ).forEach { (label, url) ->
+                            Surface(
+                                Modifier.weight(1f).clickable { onQuickLink(url) },
+                                color = Color(0xA91A1640),
+                                shape = RoundedCornerShape(15.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
+                            ) {
+                                Column(
+                                    Modifier.padding(vertical = 11.dp, horizontal = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        label.take(1),
+                                        color = Color(0xFFD8C4FF),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        Modifier.fillMaxWidth().clickable(onClick = onOpenAssistant),
+                        color = Color(0xB41A1239),
+                        shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99AC8CFF))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("✦", color = Color(0xFFD2B8FF), fontSize = 25.sp)
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text("Текущий ИИ · $providerName", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(
+                                    if (apiConnected) "Активен · API подключён" else "Оффлайн · локальные ответы",
+                                    color = Color(0xFFD0C3F2),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text("Изменить  →", color = Color(0xFFD7C4FF), fontSize = 11.sp)
+                        }
+                    }
+
                 }
             } else {
                 key(tab.id) {

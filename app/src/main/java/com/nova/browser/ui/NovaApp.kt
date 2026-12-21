@@ -457,10 +457,10 @@ private fun BrowserPage(
     onHome: () -> Unit,
     onReload: () -> Unit
 ) {
-    var address by remember(tab.id) { mutableStateOf(tab.url) }
+    var address by remember(tab.id) { mutableStateOf(tab.url.takeUnless { it == "about:blank" }.orEmpty()) }
     var tabMenu by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(tab.url) { address = tab.url }
+    LaunchedEffect(tab.url) { address = tab.url.takeUnless { it == "about:blank" }.orEmpty() }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +92,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -110,6 +112,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -117,6 +120,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -158,7 +163,7 @@ import com.nova.browser.security.SecretsStore
 import java.util.UUID
 
 private enum class NovaPage(val title: String) {
-    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки")
+    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки"), Tetris("Тетрис")
 }
 
 @Composable
@@ -176,12 +181,13 @@ fun NovaApp() {
     val webViews = remember { mutableStateMapOf<String, WebView>() }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
-    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model)) }
-    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model)) }
+    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model, secrets::has)) }
+    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model, secrets::has)) }
     val assistantChats = remember {
         mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
     }
     var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
+    var validatingApiAssistantIds by remember { mutableStateOf(emptySet<String>()) }
     val chatErrors = remember { mutableStateMapOf<String, String>() }
     val streamingAssistantTexts = remember { mutableStateMapOf<String, String>() }
     val streamingAssistantComplete = remember { mutableStateMapOf<String, Boolean>() }
@@ -192,9 +198,8 @@ fun NovaApp() {
     val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: yukiProfile
     val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
     val activeModel = activeAssistant.model.ifBlank { preferences.model }
-    val activeOfflineMode = remember(page, activeAssistant.id, activeProvider) {
-        secrets.read(activeProvider).isNullOrBlank()
-    }
+    val activeOfflineMode = !activeAssistant.apiEnabled
+    val activeApiKeyAvailable = secrets.has(activeProvider)
     val activeChat = assistantChats[activeAssistant.id].orEmpty()
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
@@ -286,10 +291,11 @@ fun NovaApp() {
 
         scope.launch {
             try {
-                val apiKey = secrets.read(provider)
-                val reply = if (apiKey.isNullOrBlank()) {
+                val reply = if (!targetAssistant.apiEnabled) {
                     OfflineAssistantReplies.reply(targetAssistant, message)
                 } else {
+                    val apiKey = secrets.read(provider)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("API-режим включён, но ключ для $provider не найден. Добавь и проверь ключ в настройках или переключись в офлайн-режим.")
                     val systemPrompt = "Ты — " + targetAssistant.name +
                         ". Характер: " + targetAssistant.personality +
                         "\nСтиль общения: " + targetAssistant.style +
@@ -341,6 +347,53 @@ fun NovaApp() {
             }
         }
     }
+    fun saveAssistantProfile(updated: AssistantProfile) {
+        if (updated.id == "yuki") {
+            yukiProfile = updated
+            store.saveYukiProfile(updated)
+        } else {
+            assistants = assistants.filterNot { it.id == updated.id } + updated
+            store.saveAssistants(assistants)
+        }
+    }
+
+    fun setAssistantApiMode(assistantId: String, enabled: Boolean) {
+        val profile = (listOf(yukiProfile) + assistants).firstOrNull { it.id == assistantId } ?: return
+        if (!enabled) {
+            saveAssistantProfile(profile.copy(apiEnabled = false))
+            chatErrors.remove(assistantId)
+            return
+        }
+        val provider = profile.provider.ifBlank { preferences.provider }
+        val apiKey = secrets.read(provider)?.takeIf { it.isNotBlank() }
+        if (apiKey == null) {
+            chatErrors[assistantId] = "Не удалось включить API: ключ для $provider отсутствует. Добавь и проверь его в настройках NOVA."
+            return
+        }
+        if (assistantId in validatingApiAssistantIds) return
+        validatingApiAssistantIds = validatingApiAssistantIds + assistantId
+        chatErrors.remove(assistantId)
+        scope.launch {
+            try {
+                val availableModels = AiClient.listModels(provider, apiKey)
+                val selectedModel = profile.model.takeIf { it in availableModels } ?: availableModels.first()
+                saveAssistantProfile(profile.copy(apiEnabled = true, model = selectedModel))
+                chatErrors.remove(assistantId)
+            } catch (error: Exception) {
+                chatErrors[assistantId] = "Не удалось включить API: " + (error.message ?: "проверь ключ и подключение.")
+            } finally {
+                validatingApiAssistantIds = validatingApiAssistantIds - assistantId
+            }
+        }
+    }
+
+    fun addLocalPhrase(assistant: AssistantProfile) {
+        val message = ChatMessage(role = "assistant", text = OfflineAssistantReplies.quickPhrase(assistant))
+        val updated = (assistantChats[assistant.id] ?: store.loadChat(assistant.id)) + message
+        assistantChats[assistant.id] = updated
+        store.saveChat(assistant.id, updated)
+    }
+
     BackHandler(enabled = true) {
         when (page) {
             NovaPage.Browser -> {
@@ -352,12 +405,17 @@ fun NovaApp() {
     }
 
     val pageEntryProgress = remember { Animatable(1f) }
+    val startupBlur by animateFloatAsState(
+        targetValue = if (showWelcomeOverlay) 12f else 0f,
+        animationSpec = tween(420),
+        label = "startupBackgroundBlur"
+    )
     LaunchedEffect(page) {
         pageEntryProgress.snapTo(0.94f)
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
     LaunchedEffect(Unit) {
-        delay(1_200L)
+        delay(1_350L)
         showWelcomeOverlay = false
     }
 
@@ -404,7 +462,14 @@ fun NovaApp() {
                     )
                     .padding(innerPadding)
             ) {
-                WallpaperLayer(preferences.wallpaperUri)
+                WallpaperLayer(preferences.wallpaperUri, blurRadius = (2f + startupBlur).dp)
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x4D080612), Color(0x17080612), Color(0x55080612))
+                        )
+                    )
+                )
                 Box(
                     Modifier.fillMaxSize().padding(horizontal = 12.dp)
                         .graphicsLayer {
@@ -426,6 +491,7 @@ fun NovaApp() {
                             onCloseTab = ::closeTab,
                             onBookmark = ::addCurrentBookmark,
                             onQuickLink = ::navigate,
+                            onOpenTetris = { page = NovaPage.Tetris },
                             onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                             onPageFinished = { tabId, url, title ->
                                 updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
@@ -454,6 +520,12 @@ fun NovaApp() {
                             provider = activeProvider,
                             model = activeModel,
                             offlineMode = activeOfflineMode,
+                            apiEnabled = activeAssistant.apiEnabled,
+                            apiKeyAvailable = activeApiKeyAvailable,
+                            validatingApi = activeAssistant.id in validatingApiAssistantIds,
+                            onToggleApiMode = { enabled -> setAssistantApiMode(activeAssistant.id, enabled) },
+                            onReplyTextColorChange = { hex -> saveAssistantProfile(activeAssistant.copy(replyTextHex = hex)) },
+                            onLocalPhrase = { addLocalPhrase(activeAssistant) },
                             sending = activeAssistantSending,
                             error = activeChatError,
                             onSend = ::sendChatMessage,
@@ -492,15 +564,7 @@ fun NovaApp() {
                                 updatePreferences(preferences.copy(assistantId = id))
                                 page = NovaPage.Yuki
                             },
-                            onSave = { updated ->
-                                if (updated.isBuiltIn) {
-                                    yukiProfile = updated
-                                    store.saveYukiProfile(updated)
-                                } else {
-                                    assistants = assistants.filterNot { it.id == updated.id } + updated
-                                    store.saveAssistants(assistants)
-                                }
-                            },
+                            onSave = ::saveAssistantProfile,
                             onDelete = { id ->
                                 assistants = assistants.filterNot { it.id == id }
                                 store.saveAssistants(assistants)
@@ -513,6 +577,10 @@ fun NovaApp() {
                                     page = NovaPage.Yuki
                                 }
                             }
+                        )
+                        NovaPage.Tetris -> TetrisPage(
+                            panelAlpha = preferences.panelAlpha,
+                            onBack = { page = NovaPage.Browser }
                         )
                         NovaPage.Settings -> {
                             val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -550,17 +618,26 @@ fun NovaApp() {
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                            shape = RoundedCornerShape(26.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+                            color = Color(0xD90C0818),
+                            shape = RoundedCornerShape(28.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                            shadowElevation = 22.dp
                         ) {
                             Column(
-                                Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+                                Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Привет! С чем помочь?", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                Text("NOVA · браузер и личный ИИ-помощник", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                                Text(
+                                    "Привет! Чем займемся?",
+                                    fontSize = 30.sp,
+                                    fontFamily = FontFamily.Cursive,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text("NOVA · браузер и личный ИИ-помощник", fontSize = 11.sp, color = Color.White.copy(alpha = 0.80f))
                             }
                         }
                     }
@@ -626,6 +703,7 @@ private fun BrowserPage(
     onCloseTab: (String) -> Unit,
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
+    onOpenTetris: () -> Unit,
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
@@ -674,6 +752,7 @@ private fun BrowserPage(
                     DropdownMenuItem(text = { Text("+ Новая вкладка") }, onClick = { onNewTab(); tabMenu = false })
                 }
             }
+            IconButton(onClick = onOpenTetris) { Icon(Icons.Filled.SportsEsports, contentDescription = "Открыть Тетрис") }
             IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = "Новая вкладка") }
         }
 
@@ -975,15 +1054,23 @@ private fun YukiPage(
     provider: String,
     model: String,
     offlineMode: Boolean,
+    apiEnabled: Boolean,
+    apiKeyAvailable: Boolean,
+    validatingApi: Boolean,
     sending: Boolean,
     error: String?,
     onSend: (String) -> Unit,
     onClear: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onToggleApiMode: (Boolean) -> Unit,
+    onReplyTextColorChange: (String) -> Unit,
+    onLocalPhrase: () -> Unit
 ) {
     var input by remember(assistant.id) { mutableStateOf("") }
     var mouthOpen by remember(assistant.id) { mutableStateOf(false) }
     var activeTypewriterKey by remember(assistant.id) { mutableStateOf<String?>(null) }
+    var showReplyColorDialog by remember(assistant.id) { mutableStateOf(false) }
+    var replyColorDraft by remember(assistant.id, assistant.replyTextHex) { mutableStateOf(assistant.replyTextHex) }
     val knownMessageKeys = remember(assistant.id) {
         mutableStateListOf<String>().apply {
             messages.forEachIndexed { index, message -> add(chatMessageKey(index, message)) }
@@ -1063,7 +1150,17 @@ private fun YukiPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Оффлайн", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                        Switch(
+                            checked = apiEnabled,
+                            onCheckedChange = onToggleApiMode,
+                            enabled = !validatingApi,
+                            modifier = Modifier.size(width = 42.dp, height = 28.dp)
+                        )
+                        IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Filled.Palette, contentDescription = "Цвет текста ответов", modifier = Modifier.size(17.dp))
+                        }
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier.size(32.dp)
@@ -1191,6 +1288,7 @@ private fun YukiPage(
                                         TypewriterText(
                                             text = message.text,
                                             speedMs = assistant.typingSpeedMs,
+                                            replyTextColor = colorFromHex(assistant.replyTextHex),
                                             animate = true,
                                             onMouthState = { mouthOpen = it },
                                             onFinished = {
@@ -1199,7 +1297,7 @@ private fun YukiPage(
                                             }
                                         )
                                     } else {
-                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = colorFromHex(assistant.replyTextHex), fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -1230,6 +1328,7 @@ private fun YukiPage(
                                     streamKey = assistant.id,
                                     text = streamingText,
                                     speedMs = assistant.typingSpeedMs,
+                                    replyTextColor = colorFromHex(assistant.replyTextHex),
                                     complete = streamingComplete,
                                     onMouthState = { mouthOpen = it },
                                     onFinished = {
@@ -1289,6 +1388,9 @@ private fun YukiPage(
                         unfocusedContainerColor = Color.Transparent
                     )
                 )
+                TextButton(onClick = onLocalPhrase, enabled = !sending) {
+                    Text("Фраза", fontSize = 10.sp)
+                }
                 IconButton(
                     onClick = {
                         if (input.isNotBlank() && !sending) {
@@ -1302,6 +1404,49 @@ private fun YukiPage(
                 ) { Icon(Icons.Filled.Send, contentDescription = "Отправить", tint = MaterialTheme.colorScheme.primary) }
             }
         }
+    }
+    if (showReplyColorDialog) {
+        val replyColors = listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8")
+        AlertDialog(
+            onDismissRequest = { showReplyColorDialog = false },
+            title = { Text("Цвет ответов · ${assistant.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Выбери оттенок, который хорошо читается на тёмном фоне.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        replyColors.forEach { hex ->
+                            Box(
+                                Modifier.size(32.dp).clip(CircleShape).background(colorFromHex(hex))
+                                    .border(if (replyColorDraft.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                    .clickable { replyColorDraft = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (replyColorDraft.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = replyColorDraft,
+                        onValueChange = { replyColorDraft = it },
+                        label = { Text("HEX-цвет") },
+                        singleLine = true,
+                        isError = !replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+                            onReplyTextColorChange(replyColorDraft.uppercase())
+                            showReplyColorDialog = false
+                        }
+                    },
+                    enabled = replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showReplyColorDialog = false }) { Text("Отмена") } }
+        )
     }
 }
 
@@ -1371,8 +1516,8 @@ private fun YukiChibiModel(
             Box(
                 modifier = Modifier
                     .offset(
-                        x = size * 0.502f - 2.4.dp,
-                        y = size * 0.43f - 2.8.dp
+                        x = size * 0.5f - 2.4.dp,
+                        y = (size - size * (240f / 256f)) / 2f + size * (240f / 256f) * 0.4f - 2.8.dp
                     )
                     .size(width = mouthWidth.dp, height = mouthHeight.dp)
                     .clip(RoundedCornerShape(percent = 50))
@@ -1458,6 +1603,7 @@ private fun CustomAssistantMouth(size: Dp, x: Float, y: Float, modifier: Modifie
 private fun TypewriterText(
     text: String,
     speedMs: Int,
+    replyTextColor: Color,
     animate: Boolean,
     onMouthState: (Boolean) -> Unit,
     onFinished: () -> Unit
@@ -1504,7 +1650,7 @@ private fun TypewriterText(
         text = codePointPrefix(text, visibleCodePoints),
         fontSize = 15.sp,
         lineHeight = 23.sp,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = replyTextColor,
         fontWeight = FontWeight.Medium
     )
 }
@@ -1517,6 +1663,7 @@ private fun StreamingQueueText(
     streamKey: String,
     text: String,
     speedMs: Int,
+    replyTextColor: Color,
     complete: Boolean,
     onMouthState: (Boolean) -> Unit,
     onFinished: () -> Unit
@@ -1562,7 +1709,7 @@ private fun StreamingQueueText(
         text = codePointPrefix(text, visibleCodePoints),
         fontSize = 15.sp,
         lineHeight = 23.sp,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = replyTextColor,
         fontWeight = FontWeight.Medium
     )
 }
@@ -2164,7 +2311,7 @@ private fun BrandMark(size: Dp) {
 }
 
 @Composable
-private fun WallpaperLayer(uri: String?) {
+private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
         value = if (uri.isNullOrBlank()) null else withContext(Dispatchers.IO) {
@@ -2180,7 +2327,14 @@ private fun WallpaperLayer(uri: String?) {
         Image(
             bitmap = currentBitmap,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize().alpha(0.20f),
+            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.34f),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Image(
+            painter = painterResource(R.drawable.nova_sakura_bg),
+            contentDescription = "Ночная сакура и японский дом",
+            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.42f),
             contentScale = ContentScale.Crop
         )
     }

@@ -415,7 +415,15 @@ private fun NovaNavigationBar(current: NovaPage, onSelect: (NovaPage) -> Unit) {
             NavigationBarItem(
                 selected = current == target,
                 onClick = { onSelect(target) },
-                icon = { Icon(icon, contentDescription = label) },
+                icon = {
+                    when (target) {
+                        NovaPage.Browser -> Icon(painterResource(R.drawable.nav_search_nova), contentDescription = label)
+                        NovaPage.Yuki -> Icon(painterResource(R.drawable.nav_assistant_nova), contentDescription = label)
+                        NovaPage.Library -> Icon(painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label)
+                        NovaPage.Settings -> Icon(painterResource(R.drawable.nav_settings_nova), contentDescription = label)
+                        else -> Icon(icon, contentDescription = label)
+                    }
+                },
                 label = { Text(label, fontSize = 10.sp, maxLines = 1) }
             )
         }
@@ -693,7 +701,12 @@ private fun YukiPage(
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
                             Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = Color(0xFFD8C9FF), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(3.dp))
-                            Text(message.text, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text(
+                                message.text,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = if (fromUser) Color(0xFFF7F2FF) else Color(0xFFF4EDFF)
+                            )
                         }
                     }
                 }

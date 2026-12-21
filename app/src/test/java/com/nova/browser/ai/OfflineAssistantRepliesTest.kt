@@ -43,4 +43,25 @@ class OfflineAssistantRepliesTest {
         val reply = OfflineAssistantReplies.reply(DefaultYuki, "Спасибо большое!")
         assertTrue(reply.contains("пожалуйста", ignoreCase = true) || reply.contains("не за что", ignoreCase = true))
     }
+
+    @Test
+    fun yukiHasLocalRepliesForEverydayPrompts() {
+        val doing = OfflineAssistantReplies.reply(DefaultYuki, "Чем занимаешься?")
+        val bored = OfflineAssistantReplies.reply(DefaultYuki, "Мне скучно")
+        assertTrue(doing.contains("Хмпф") || doing.contains("Проверяю"))
+        assertTrue(bored.contains("загадку") || bored.contains("занятие"))
+    }
+
+    @Test
+    fun customAssistantGetsIndependentOfflinePhrases() {
+        val assistant = AssistantProfile(
+            id = "helper-3",
+            name = "Астра",
+            personality = "Спокойная",
+            style = "Дружелюбный"
+        )
+        val reply = OfflineAssistantReplies.reply(assistant, "Чем занимаешься?")
+        assertTrue(reply.contains("Астра"))
+        assertTrue(!reply.contains("Хмпф"))
+    }
 }

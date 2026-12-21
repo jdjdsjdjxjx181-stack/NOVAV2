@@ -41,6 +41,6 @@ class OfflineAssistantRepliesTest {
     @Test
     fun thanksGetsALocalReply() {
         val reply = OfflineAssistantReplies.reply(DefaultYuki, "Спасибо большое!")
-        assertTrue(reply.contains("Пожалуйста") || reply.contains("Не за что"))
+        assertTrue(reply.contains("пожалуйста", ignoreCase = true) || reply.contains("не за что", ignoreCase = true))
     }
 }

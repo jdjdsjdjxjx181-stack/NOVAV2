@@ -58,6 +58,19 @@ data class AssistantProfile(
     val apiEnabled: Boolean = false
 )
 
+/** Enable API mode only after the selected provider accepts the key and returns models. */
+internal fun AssistantProfile.withValidatedApiConnection(
+    provider: String,
+    availableModels: List<String>
+): AssistantProfile {
+    val cleanProvider = provider.trim()
+    require(cleanProvider.isNotEmpty()) { "Не выбран ИИ-провайдер." }
+    val validModels = availableModels.map(String::trim).filter(String::isNotBlank).distinct()
+    require(validModels.isNotEmpty()) { "Провайдер не вернул доступных моделей." }
+    val selectedModel = validModels.firstOrNull { it == model } ?: validModels.first()
+    return copy(provider = cleanProvider, model = selectedModel, apiEnabled = true)
+}
+
 /** Stable, collision-resistant SharedPreferences namespace for one assistant's chat. */
 internal fun assistantChatStorageKey(assistantId: String): String {
     val safeId = assistantId.trim().ifBlank { "yuki" }

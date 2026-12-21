@@ -175,6 +175,7 @@ fun NovaApp() {
 
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
+    var connectionAssistantId by remember { mutableStateOf<String?>(null) }
     var showWelcomeOverlay by remember { mutableStateOf(true) }
     var tabs by remember { mutableStateOf(listOf(BrowserTab())) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
@@ -388,8 +389,13 @@ fun NovaApp() {
             try {
                 val availableModels = AiClient.listModels(provider, apiKey)
                 if (availableModels.isEmpty()) throw IllegalStateException("Провайдер не вернул список доступных моделей.")
-                val selectedModel = profile.model.takeIf { it in availableModels } ?: availableModels.first()
-                saveAssistantProfile(profile.copy(apiEnabled = true, model = selectedModel))
+                val currentProfile = (listOf(yukiProfile) + assistants).firstOrNull { it.id == assistantId }
+                    ?: throw IllegalStateException("Помощник больше не существует.")
+                val currentProvider = currentProfile.provider.ifBlank { preferences.provider }
+                if (!currentProvider.equals(provider, ignoreCase = true)) {
+                    throw IllegalStateException("Провайдер помощника изменился во время проверки. Повтори включение API.")
+                }
+                saveAssistantProfile(currentProfile.withValidatedApiConnection(provider, availableModels))
                 chatErrors.remove(assistantId)
             } catch (error: Exception) {
                 chatErrors[assistantId] = "Не удалось включить API: " + (error.message ?: "проверь ключ и подключение.")
@@ -548,7 +554,7 @@ fun NovaApp() {
                                     chatErrors.remove(activeAssistant.id)
                                 }
                             },
-                            onOpenSettings = { page = NovaPage.Settings }
+                            onOpenSettings = { connectionAssistantId = activeAssistant.id }
                         )
                         NovaPage.Library -> LibraryPage(
                             history = history,
@@ -570,6 +576,7 @@ fun NovaApp() {
                             panelAlpha = preferences.panelAlpha,
                             defaultProvider = preferences.provider,
                             defaultModel = preferences.model,
+                            onConfigureConnection = { profile -> connectionAssistantId = profile.id },
                             onSelect = { id ->
                                 ensureAssistantChat(id)
                                 chatErrors.remove(id)
@@ -654,6 +661,28 @@ fun NovaApp() {
                         }
                     }
                 }
+            }
+        }
+        connectionAssistantId?.let { connectionId ->
+            val connectionProfile = allAssistants.firstOrNull { it.id == connectionId }
+            if (connectionProfile != null) {
+                AssistantConnectionDialog(
+                    profile = connectionProfile,
+                    defaultProvider = preferences.provider,
+                    defaultModel = preferences.model,
+                    secrets = secrets,
+                    onDismiss = { connectionAssistantId = null },
+                    onOpenKeys = {
+                        connectionAssistantId = null
+                        page = NovaPage.Settings
+                    },
+                    onSave = { updated ->
+                        saveAssistantProfile(updated)
+                        connectionAssistantId = null
+                    }
+                )
+            } else {
+                connectionAssistantId = null
             }
         }
     }
@@ -1504,8 +1533,12 @@ private fun YukiChibiModel(
             mouthPulse.animateTo(0f, animationSpec = tween(100))
         }
     }
-    val mouthHeight = if (speaking && mouthAnimationEnabled) 1.8f + mouthPulse.value * 4.1f else 0f
-    val mouthWidth = if (speaking && mouthAnimationEnabled) 4.8f else 0f
+    val mouthWidth = if (speaking && mouthAnimationEnabled) size * (4.8f / 108f) else 0.dp
+    val mouthHeight = if (speaking && mouthAnimationEnabled) size * ((1.8f + mouthPulse.value * 4.1f) / 108f) else 0.dp
+    val mouthCenterX = size * (136f / 256f)
+    val imageHeight = size * (240f / 256f)
+    val imageTop = (size - imageHeight) / 2f
+    val mouthCenterY = imageTop + imageHeight * (105f / 240f)
     val bodyLift by animateFloatAsState(
         targetValue = if (speaking) -1.5f else 0f,
         animationSpec = tween(durationMillis = 100),
@@ -1526,22 +1559,22 @@ private fun YukiChibiModel(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit
         )
-        if (mouthHeight > 0.2f && mouthWidth > 0.2f) {
+        if (mouthHeight > 0.2.dp && mouthWidth > 0.2.dp) {
             Box(
                 modifier = Modifier
                     .offset(
-                        x = size * (136f / 256f) - 2.4.dp,
-                        y = (size - size * (240f / 256f)) / 2f + size * (240f / 256f) * (105f / 240f) - 2.8.dp
+                        x = mouthCenterX - mouthWidth / 2f,
+                        y = mouthCenterY - mouthHeight / 2f
                     )
-                    .size(width = mouthWidth.dp, height = mouthHeight.dp)
+                    .size(width = mouthWidth, height = mouthHeight)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(Color(0xFF71334F))
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 1.dp)
-                        .size(width = 2.2.dp, height = 1.dp)
+                        .padding(bottom = mouthHeight * 0.18f)
+                        .size(width = mouthWidth * 0.46f, height = mouthHeight * 0.17f)
                         .clip(CircleShape)
                         .background(Color(0xFFE98AAE))
                 )
@@ -1601,13 +1634,15 @@ private fun CustomAssistantMouth(size: Dp, x: Float, y: Float, modifier: Modifie
             pulse.animateTo(0.12f, animationSpec = tween(95))
         }
     }
+    val mouthWidth = size * (8f / 88f)
+    val mouthHeight = size * ((2f + pulse.value * 4f) / 88f)
     Box(
         modifier
             .offset(
-                x = size * x.coerceIn(0.05f, 0.95f) - 4.dp,
-                y = size * y.coerceIn(0.05f, 0.95f) - 2.dp
+                x = size * x.coerceIn(0.05f, 0.95f) - mouthWidth / 2f,
+                y = size * y.coerceIn(0.05f, 0.95f) - mouthHeight / 2f
             )
-            .size(width = 8.dp, height = (2f + pulse.value * 4f).dp)
+            .size(width = mouthWidth, height = mouthHeight)
             .clip(RoundedCornerShape(percent = 50))
             .background(Color(0xFF71334F))
     )
@@ -1795,6 +1830,7 @@ private fun AssistantsPage(
     defaultModel: String,
     onSelect: (String) -> Unit,
     onSave: (AssistantProfile) -> Unit,
+    onConfigureConnection: (AssistantProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
     var editing by remember { mutableStateOf<AssistantProfile?>(null) }
@@ -1836,12 +1872,17 @@ private fun AssistantsPage(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             TextButton(onClick = { onSelect(profile.id) }) { Text("Выбрать") }
-                            IconButton(onClick = {
-                                if (profile.isBuiltIn) showYukiLockNotice = true else editing = profile
-                            }) {
-                                Icon(Icons.Filled.Tune, contentDescription = "Настроить помощника")
-                            }
-                            if (!profile.isBuiltIn) {
+                            if (profile.isBuiltIn) {
+                                TextButton(onClick = { onConfigureConnection(profile) }) {
+                                    Text("API", fontSize = 10.sp)
+                                }
+                                IconButton(onClick = { showYukiLockNotice = true }) {
+                                    Icon(Icons.Filled.Tune, contentDescription = "Характер и оформление Юки заблокированы")
+                                }
+                            } else {
+                                IconButton(onClick = { editing = profile }) {
+                                    Icon(Icons.Filled.Tune, contentDescription = "Настроить помощника")
+                                }
                                 IconButton(onClick = { onDelete(profile.id) }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Удалить")
                                 }
@@ -1871,6 +1912,106 @@ private fun AssistantsPage(
             }
         )
     }
+}
+
+@Composable
+private fun AssistantConnectionDialog(
+    profile: AssistantProfile,
+    defaultProvider: String,
+    defaultModel: String,
+    secrets: SecretsStore,
+    onDismiss: () -> Unit,
+    onOpenKeys: () -> Unit,
+    onSave: (AssistantProfile) -> Unit
+) {
+    val providers = listOf("DeepSeek", "Groq", "Google Gemini")
+    fun suggestedModel(providerName: String): String = when (providerName) {
+        "DeepSeek" -> "deepseek-flash"
+        "Groq" -> "openai/gpt-oss-120b"
+        else -> "gemini-3.8-flash"
+    }
+    var provider by remember(profile.id, profile.provider) {
+        mutableStateOf(profile.provider.ifBlank { defaultProvider })
+    }
+    var model by remember(profile.id, profile.provider, profile.model) {
+        mutableStateOf(profile.model.ifBlank { defaultModel })
+    }
+    val hasKey = !secrets.read(provider).isNullOrBlank()
+    val connectionChanged = provider != profile.provider || model.trim() != profile.model
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Подключение ИИ · " + profile.name) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text(
+                    "Провайдер и модель сохраняются отдельно для этого помощника. История чата, характер, аватар и анимации не меняются.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text("Провайдер", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    providers.forEach { option ->
+                        FilterChip(
+                            selected = provider == option,
+                            onClick = {
+                                provider = option
+                                model = suggestedModel(option)
+                            },
+                            label = { Text(option, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Модель") },
+                    singleLine = true
+                )
+                Text(
+                    if (hasKey) {
+                        "Ключ выбранного провайдера сохранён. При включении API NOVA дополнительно проверит его и получит доступные модели."
+                    } else {
+                        "Ключ выбранного провайдера не найден. Добавь его через кнопку «API-ключи» ниже."
+                    },
+                    fontSize = 11.sp,
+                    color = if (hasKey) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    "После сохранения вернись в чат и включи переключатель «API». Если ключ неверный или недоступен, помощник останется в офлайн-режиме, а NOVA покажет ошибку.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        profile.copy(
+                            provider = provider,
+                            model = model.trim(),
+                            apiEnabled = if (connectionChanged) false else profile.apiEnabled
+                        )
+                    )
+                },
+                enabled = model.isNotBlank()
+            ) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onOpenKeys) { Text("API-ключи") }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        }
+    )
 }
 
 @Composable

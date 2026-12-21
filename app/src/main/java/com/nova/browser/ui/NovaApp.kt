@@ -257,7 +257,7 @@ fun NovaApp() {
         when (page) {
             NovaPage.Browser -> {
                 val view = webViews[activeTabId]
-                if (view?.canGoBack() == true) view.goBack() else page = NovaPage.Yuki
+                if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else page = NovaPage.Yuki
             }
             else -> page = NovaPage.Browser
         }
@@ -330,7 +330,7 @@ fun NovaApp() {
                             webViews = webViews,
                             onBack = {
                                 val view = webViews[activeTabId]
-                                if (view?.canGoBack() == true) view.goBack() else navigate("about:blank")
+                                if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else navigate("about:blank")
                             },
                             onHome = { navigate("about:blank") },
                             onReload = { webViews[activeTabId]?.reload() }
@@ -792,7 +792,7 @@ private fun YukiPage(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${provider} · встроенная помощница", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text("${provider} · ИИ-помощник", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
             IconButton(onClick = onClear) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
         }
@@ -873,7 +873,7 @@ private fun YukiPage(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Напиши Юки…", fontSize = 13.sp) },
+                    placeholder = { Text("Напиши ${assistant.name}…", fontSize = 13.sp) },
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

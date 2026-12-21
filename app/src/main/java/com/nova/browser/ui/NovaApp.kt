@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -940,53 +941,90 @@ private fun YukiPage(
         if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
     }
 
-    val speakingNow = mouthOpen
+    val speakingNow = mouthOpen && assistant.mouthAnimationEnabled
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AssistantChibiAvatar(
-                assistant = assistant,
-                size = 66.dp,
-                speaking = speakingNow,
-                mouthAnimationEnabled = assistant.mouthAnimationEnabled
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        sending && streamingText.isNotBlank() -> "Печатает ответ…"
-                        offlineMode -> "Автономный режим · без API"
-                        else -> provider + " · ИИ-помощник"
-                    },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Tune, contentDescription = "Настройки помощника")
-            }
-            IconButton(onClick = onClear, enabled = !sending) {
-                Icon(Icons.Filled.Delete, contentDescription = "Очистить чат")
-            }
-        }
-
         Surface(
-            modifier = Modifier.animateContentSize(animationSpec = tween(180)),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+            modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(180)),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.92f).coerceIn(0.12f, 0.96f)),
+            shape = RoundedCornerShape(24.dp),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = if (speakingNow) 0.52f else 0.28f)
+            )
         ) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(assistant.name + " на связи", fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(120.dp).padding(start = 14.dp, end = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
-                        if (assistant.id == "yuki") "Хмпф. Не думай, что я тут ради тебя. Просто чат открыт."
-                        else "Характер, аватар и скорость ответа принадлежат этому помощнику.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.secondary
+                        "NOVA · ЛИЧНЫЙ ПОМОЩНИК",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            speakingNow -> "Отвечает тебе…"
+                            sending && streamingText.isNotBlank() -> "Готовит ответ…"
+                            offlineMode -> "Автономный режим · без API"
+                            else -> provider + " · ИИ-помощник"
+                        },
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (assistant.id == "yuki") "Хмпф. Не думай, что я тут ради тебя."
+                        else "Характер и настройки этого помощника.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Filled.Tune, contentDescription = "Настройки помощника", modifier = Modifier.size(17.dp))
+                        }
+                        IconButton(
+                            onClick = onClear,
+                            enabled = !sending,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Очистить чат", modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier.size(112.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(90.dp).clip(CircleShape).background(
+                            Brush.radialGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                    )
+                    AssistantStageCharacter(
+                        assistant = assistant,
+                        size = 108.dp,
+                        speaking = speakingNow,
+                        mouthAnimationEnabled = assistant.mouthAnimationEnabled
                     )
                 }
-                TextButton(onClick = onOpenSettings) { Text("Профиль") }
             }
         }
 
@@ -1192,22 +1230,95 @@ private fun YukiPage(
 }
 
 @Composable
+private fun AssistantStageCharacter(
+    assistant: AssistantProfile,
+    size: Dp,
+    speaking: Boolean,
+    mouthAnimationEnabled: Boolean
+) {
+    if (assistant.id == "yuki") {
+        YukiChibiModel(
+            size = size,
+            speaking = speaking,
+            mouthAnimationEnabled = mouthAnimationEnabled
+        )
+    } else {
+        AssistantChibiAvatar(
+            assistant = assistant,
+            size = size * 0.78f,
+            speaking = speaking,
+            mouthAnimationEnabled = false
+        )
+    }
+}
+
+@Composable
+private fun YukiChibiModel(
+    size: Dp,
+    speaking: Boolean,
+    mouthAnimationEnabled: Boolean
+) {
+    val mouthHeight by animateFloatAsState(
+        targetValue = if (mouthAnimationEnabled && speaking) 5.8f else 0f,
+        animationSpec = tween(durationMillis = 55),
+        label = "yukiModelMouthHeight"
+    )
+    val mouthWidth by animateFloatAsState(
+        targetValue = if (mouthAnimationEnabled && speaking) 4.8f else 0f,
+        animationSpec = tween(durationMillis = 55),
+        label = "yukiModelMouthWidth"
+    )
+    val bodyLift by animateFloatAsState(
+        targetValue = if (speaking) -1.5f else 0f,
+        animationSpec = tween(durationMillis = 100),
+        label = "yukiModelSpeakingMotion"
+    )
+
+    Box(
+        modifier = Modifier.size(size).graphicsLayer {
+            translationY = bodyLift.dp.toPx()
+            val talkingScale = if (speaking) 1.012f else 1f
+            scaleX = talkingScale
+            scaleY = talkingScale
+        }
+    ) {
+        Image(
+            painter = painterResource(R.drawable.yuki_chibi),
+            contentDescription = "Чиби-модель Юки",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
+        if (mouthHeight > 0.2f && mouthWidth > 0.2f) {
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = size * 0.531f - 2.4.dp,
+                        y = size * 0.43f - 2.8.dp
+                    )
+                    .size(width = mouthWidth.dp, height = mouthHeight.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(Color(0xFF71334F))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 1.dp)
+                        .size(width = 2.2.dp, height = 1.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE98AAE))
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AssistantChibiAvatar(
     assistant: AssistantProfile,
     size: Dp,
     speaking: Boolean,
     mouthAnimationEnabled: Boolean
 ) {
-    val mouthHeight by animateFloatAsState(
-        targetValue = if (mouthAnimationEnabled && speaking) 8f else 2f,
-        animationSpec = tween(durationMillis = 90),
-        label = "assistantMouthHeight"
-    )
-    val mouthWidth by animateFloatAsState(
-        targetValue = if (mouthAnimationEnabled && speaking) 7f else 4f,
-        animationSpec = tween(durationMillis = 90),
-        label = "assistantMouthWidth"
-    )
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         when {
             assistant.avatarUri != null -> UriAvatar(assistant.avatarUri, size, assistant.avatarColor)
@@ -1223,15 +1334,6 @@ private fun AssistantChibiAvatar(
             ) {
                 Text(assistant.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
             }
-        }
-        if (mouthAnimationEnabled) {
-            Box(
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = size * 0.22f)
-                    .size(mouthWidth.dp, mouthHeight.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF651C46))
-            )
         }
         Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
     }

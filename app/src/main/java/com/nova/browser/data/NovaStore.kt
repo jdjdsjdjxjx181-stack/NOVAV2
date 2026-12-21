@@ -160,7 +160,9 @@ class NovaStore(context: Context) {
                 model = item.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
                 isBuiltIn = false,
                 typingSpeedMs = item.optInt("typingSpeedMs", 22).coerceIn(10, 70),
-                mouthAnimationEnabled = item.optBoolean("mouthAnimationEnabled", true)
+                mouthAnimationEnabled = item.optBoolean("mouthAnimationEnabled", true),
+                mouthX = item.optDouble("mouthX", 0.5).toFloat().coerceIn(0.05f, 0.95f),
+                mouthY = item.optDouble("mouthY", 0.58).toFloat().coerceIn(0.05f, 0.95f)
             )
         }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
         // One-time migration: freeze the old global provider/model as this profile's
@@ -226,6 +228,8 @@ class NovaStore(context: Context) {
         .put("model", profile.model)
         .put("typingSpeedMs", profile.typingSpeedMs.coerceIn(10, 70))
         .put("mouthAnimationEnabled", profile.mouthAnimationEnabled)
+        .put("mouthX", profile.mouthX.coerceIn(0.05f, 0.95f).toDouble())
+        .put("mouthY", profile.mouthY.coerceIn(0.05f, 0.95f).toDouble())
 
     private fun chatKey(assistantId: String): String = assistantChatStorageKey(assistantId)
 

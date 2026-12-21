@@ -595,6 +595,7 @@ fun NovaApp() {
                             onDelete = { id ->
                                 assistants = assistants.filterNot { it.id == id }
                                 store.saveAssistants(assistants)
+                                secrets.deleteAssistant(id)
                                 assistantChats.remove(id)
                                 store.clearChat(id)
                                 chatErrors.remove(id)

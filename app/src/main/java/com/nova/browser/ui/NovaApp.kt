@@ -967,7 +967,7 @@ private fun SettingsPage(
     val scope = rememberCoroutineScope()
     var engineMenu by remember { mutableStateOf(false) }
 
-    fun validateProviderKey(provider: String, key: String) {
+    fun validateProviderKey(provider: String, key: String, saveOnSuccess: Boolean = false) {
         if (key.isBlank()) {
             validationMessages[provider] = "Сначала введи API-ключ."
             return
@@ -978,7 +978,16 @@ private fun SettingsPage(
             try {
                 val models = AiClient.listModels(provider, key)
                 availableModels[provider] = models
-                validationMessages[provider] = "Ключ действителен. Доступно моделей: ${models.size}."
+                if (saveOnSuccess) {
+                    secrets.save(provider, key)
+                    keyDrafts[provider] = ""
+                    savedKeyState[provider] = true
+                }
+                validationMessages[provider] = if (saveOnSuccess) {
+                    "Ключ проверен и сохранён. Моделей: ${models.size}."
+                } else {
+                    "Ключ действителен. Доступно моделей: ${models.size}."
+                }
                 if (provider == preferences.provider && preferences.model !in models) {
                     onPreferencesChange(preferences.copy(model = models.first()))
                 }
@@ -1087,24 +1096,7 @@ private fun SettingsPage(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(
-                                onClick = {
-                                    validateProviderKey(provider, draft)
-                                    scope.launch {
-                                        try {
-                                            val models = AiClient.listModels(provider, draft)
-                                            secrets.save(provider, draft)
-                                            keyDrafts[provider] = ""
-                                            savedKeyState[provider] = true
-                                            availableModels[provider] = models
-                                            validationMessages[provider] = "Ключ проверен и сохранён. Моделей: ${models.size}."
-                                            if (provider == preferences.provider && preferences.model !in models) {
-                                                onPreferencesChange(preferences.copy(model = models.first()))
-                                            }
-                                        } catch (_: Exception) {
-                                            // The validation message above is shown to the user; invalid keys are never saved.
-                                        }
-                                    }
-                                },
+                                onClick = { validateProviderKey(provider, draft, saveOnSuccess = true) },
                                 enabled = draft.isNotBlank() && checkingProviders[provider] != true
                             ) { Text(if (checkingProviders[provider] == true) "Проверка…" else "Проверить и сохранить") }
                             TextButton(

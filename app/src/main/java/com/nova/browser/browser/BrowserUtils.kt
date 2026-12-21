@@ -9,10 +9,13 @@ object BrowserUtils {
         if (value.isEmpty()) return homeUrl(engine)
         if (value.startsWith("https://", true) || value.startsWith("http://", true)) return value
 
-        val looksLikeDomain = !value.contains(' ') && (
-            value.startsWith("www.", true) ||
-                value.matches(Regex("(?i)^[a-z0-9-]+(\\.[a-z0-9-]+)+(?:/.*)?$"))
-            )
+        val looksLikeDomain = value.matches(
+            Regex("(?i)^(?:[a-z0-9-]+\\.)+[a-z0-9-]+(?::[0-9]{1,5})?(?:[/?#].*)?$")
+        ) || value.matches(
+            Regex("(?i)^localhost(?::[0-9]{1,5})?(?:[/?#].*)?$")
+        ) || value.matches(
+            Regex("^\\[[0-9a-fA-F:]+\\](?::[0-9]{1,5})?(?:[/?#].*)?$")
+        )
         if (looksLikeDomain) return "https://$value"
 
         val query = URLEncoder.encode(value, StandardCharsets.UTF_8.name())

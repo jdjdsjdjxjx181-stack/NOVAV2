@@ -1519,8 +1519,8 @@ private fun YukiChibiModel(
             Box(
                 modifier = Modifier
                     .offset(
-                        x = size * 0.5f - 2.4.dp,
-                        y = (size - size * (240f / 256f)) / 2f + size * (240f / 256f) * 0.4f - 2.8.dp
+                        x = size * (136f / 256f) - 2.4.dp,
+                        y = (size - size * (240f / 256f)) / 2f + size * (240f / 256f) * (105f / 240f) - 2.8.dp
                     )
                     .size(width = mouthWidth.dp, height = mouthHeight.dp)
                     .clip(RoundedCornerShape(percent = 50))
@@ -1965,6 +1965,23 @@ private fun AssistantEditorDialog(
                     }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text("Цвет аватара HEX") }, singleLine = true)
+                Text("Цвет ответов помощника", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(colorFromHex(hex))
+                                .border(if (replyTextHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                                .clickable { replyTextHex = hex }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = replyTextHex,
+                    onValueChange = { replyTextHex = it },
+                    label = { Text("HEX-цвет текста") },
+                    singleLine = true,
+                    isError = !replyTextHex.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+                )
                 Text("Положение рта на аватаре", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text("По горизонтали · ${(mouthX * 100).toInt()}%", fontSize = 11.sp)
                 Slider(value = mouthX, onValueChange = { mouthX = it }, valueRange = 0.05f..0.95f)

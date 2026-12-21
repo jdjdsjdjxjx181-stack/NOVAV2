@@ -1329,8 +1329,7 @@ private fun StreamingQueueText(
                 val pause = when (lastCodePoint) {
                     '.'.code, '!'.code, '?'.code, '…'.code -> 150L
                     ','.code, ';'.code, ':'.code -> 85L
-                    '
-'.code -> 70L
+                    10 -> 70L
                     else -> 0L
                 }
                 val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L

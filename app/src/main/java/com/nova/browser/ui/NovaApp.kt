@@ -517,6 +517,7 @@ fun NovaApp() {
                             onOpenTetris = { page = NovaPage.Tetris },
                             onOpenAssistant = { page = NovaPage.Yuki },
                             onOpenLibrary = { page = NovaPage.Library },
+                            onOpenConnection = { connectionAssistantId = activeAssistant.id },
                             onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                             onPageFinished = { tabId, url, title ->
                                 updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
@@ -827,6 +828,7 @@ private fun BrowserPage(
     onOpenTetris: () -> Unit,
     onOpenAssistant: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenConnection: () -> Unit,
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
@@ -1104,7 +1106,83 @@ private fun BrowserPage(
                                     fontSize = 11.sp
                                 )
                             }
-                            Text("Открыть чат  →", color = Color(0xFFD7C4FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Чат  →", color = Color(0xFFD7C4FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Быстрый доступ", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text("Сайты", color = Color(0xFFBBA9E9), fontSize = 11.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "Google" to ("https://www.google.com" to "G"),
+                                "YouTube" to ("https://www.youtube.com" to "▶"),
+                                "Discord" to ("https://discord.com/app" to "◉"),
+                                "GitHub" to ("https://github.com" to "⌘")
+                            ).forEach { (label, item) ->
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { onQuickLink(item.first) },
+                                    color = Color(0xA91A1640),
+                                    shape = RoundedCornerShape(15.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
+                                ) {
+                                    Column(
+                                        Modifier.padding(vertical = 10.dp, horizontal = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(item.second, color = Color(0xFFD7C6FF), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                        Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenConnection),
+                        color = Color(0xB41A1239),
+                        shape = RoundedCornerShape(19.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99AC8CFF))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(38.dp).clip(CircleShape).background(Color(0x664A38AA)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Tune, contentDescription = null, tint = Color(0xFFD5C2FF))
+                            }
+                            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("ИИ-провайдер", color = Color(0xFFBDADEB), fontSize = 10.sp)
+                                Text(providerName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    if (apiConnected) "Активен • API подключён" else "Оффлайн • локальные фразы",
+                                    color = Color(0xFFD0C3F2),
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Text("Сменить  →", color = Color(0xFFD7C4FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            Modifier.weight(1f).clickable(onClick = onOpenLibrary),
+                            color = Color(0x8F171137),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55C7B5FF))
+                        ) {
+                            Text("☆  Закладки и история", Modifier.padding(12.dp), color = Color.White, fontSize = 11.sp)
+                        }
+                        Surface(
+                            Modifier.weight(1f).clickable(onClick = onOpenTetris),
+                            color = Color(0x8F171137),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55C7B5FF))
+                        ) {
+                            Text("▦  Тетрис", Modifier.padding(12.dp), color = Color.White, fontSize = 11.sp)
                         }
                     }
                 }

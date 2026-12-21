@@ -933,8 +933,23 @@ private fun YukiPage(
                 item {
                     Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Хмпф. Ну и что будем искать?", fontWeight = FontWeight.SemiBold)
-                            Text("Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                            Text(
+                                when {
+                                    offlineMode && assistant.id == "yuki" -> "Хмпф. API-ключа нет, но я всё ещё на месте."
+                                    offlineMode -> "${assistant.name} на связи в автономном режиме."
+                                    else -> "Хмпф. Ну и что будем искать?"
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (offlineMode) {
+                                    "Пока доступны локальные реплики: приветствие, благодарность, знакомство, шутки и помощь. Для свободных ответов нужен API."
+                                } else {
+                                    "Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом."
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
                         }
                     }
                 }

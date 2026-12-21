@@ -5,7 +5,7 @@ import java.util.UUID
 data class NovaPreferences(
     val theme: String = "dark",
     val accentHex: String = "#A78BFA",
-    val panelAlpha: Float = 0.88f,
+    val panelAlpha: Float = 0.72f,
     val cornerRadius: Float = 22f,
     val uiScale: Float = 1f,
     val iconAlpha: Float = 1f,
@@ -47,14 +47,16 @@ data class AssistantProfile(
     val style: String,
     val avatarColor: String = "#A78BFA",
     val avatarUri: String? = null,
+    val provider: String = "",
+    val model: String = "",
     val isBuiltIn: Boolean = false
 )
 
 val DefaultYuki = AssistantProfile(
     id = "yuki",
     name = "Юки",
-    personality = "Язвительная, остроумная и немного высокомерная, но без злобы. Любит короткие точные ответы, иногда подшучивает, не унижает собеседника и всегда старается быть полезной.",
-    style = "Разговорный русский язык, лёгкий сарказм, ясные объяснения и дружелюбный тон.",
+    personality = "Жёсткая цундере: холодная, дерзкая и немного высокомерная. Резко реагирует на глупости, язвит и поддразнивает, но не унижает по-настоящему и не проявляет злобы. Заботу маскирует раздражением, не признаёт её напрямую. При этом всегда старается дать точный, полезный и понятный ответ.",
+    style = "Русский язык. Уверенные короткие реплики, сухой сарказм, колкие замечания и редкие характерные фразы вроде «Хмпф» и «Не делай неправильных выводов». Сначала может звучать резко, затем даёт полноценный ответ. Не превращает каждый ответ в одинаковую сценку и не жертвует точностью ради образа.",
     avatarColor = "#B69CFF",
     isBuiltIn = true
 )

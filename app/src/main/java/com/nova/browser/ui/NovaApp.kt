@@ -1206,7 +1206,7 @@ private fun YukiPage(
                 ) {
                     Text(
                         "NOVA · ЛИЧНЫЙ ПОМОЩНИК",
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
                     )
@@ -1220,7 +1220,7 @@ private fun YukiPage(
                             !apiKeyAvailable -> "API включён · ключ не найден"
                             else -> "API · $provider · $model"
                         },
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1228,13 +1228,13 @@ private fun YukiPage(
                     Text(
                         if (assistant.id == "yuki") "Хмпф. Не думай, что я тут ради тебя."
                         else "Характер и настройки этого помощника.",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Оффлайн", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Оффлайн", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                         Switch(
                             checked = apiEnabled,
                             onCheckedChange = onToggleApiMode,
@@ -1344,7 +1344,7 @@ private fun YukiPage(
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                    Text("Ты", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
+                                    Text("Ты", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(3.dp))
                                     Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
                                 }
@@ -1365,7 +1365,7 @@ private fun YukiPage(
                                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                             ) {
                                 Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                    Text(assistant.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                    Text(assistant.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(3.dp))
                                     if (animateThisMessage) {
                                         TypewriterText(
@@ -1405,7 +1405,7 @@ private fun YukiPage(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                         ) {
                             Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                Text(assistant.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                Text(assistant.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(3.dp))
                                 StreamingQueueText(
                                     streamKey = assistant.id,
@@ -1472,7 +1472,7 @@ private fun YukiPage(
                     )
                 )
                 TextButton(onClick = onLocalPhrase, enabled = !sending) {
-                    Text("Фраза", fontSize = 10.sp)
+                    Text("Фраза", fontSize = 12.sp)
                 }
                 IconButton(
                     onClick = {

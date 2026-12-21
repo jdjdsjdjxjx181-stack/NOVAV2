@@ -639,7 +639,7 @@ private fun BrowserPage(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(tab.url) {
         address = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        if (tab.url == "about:blank" || loadProgress >= 100) loadProgress = 0
+        loadProgress = 0
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {

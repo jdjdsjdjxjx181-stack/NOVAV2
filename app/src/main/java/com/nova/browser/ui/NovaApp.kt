@@ -1062,6 +1062,8 @@ private fun AssistantsPage(
     assistants: List<AssistantProfile>,
     selectedId: String,
     panelAlpha: Float,
+    defaultProvider: String,
+    defaultModel: String,
     onSelect: (String) -> Unit,
     onSave: (AssistantProfile) -> Unit,
     onDelete: (String) -> Unit
@@ -1079,6 +1081,7 @@ private fun AssistantsPage(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
                 Surface(
+                    modifier = Modifier.animateContentSize(animationSpec = tween(180)),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                     shape = RoundedCornerShape(18.dp),
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
@@ -1101,9 +1104,13 @@ private fun AssistantsPage(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             TextButton(onClick = { onSelect(profile.id) }) { Text("Выбрать") }
-                            if (!profile.isBuiltIn) Row {
-                                IconButton(onClick = { editing = profile }) { Icon(Icons.Filled.Tune, contentDescription = "Изменить") }
-                                IconButton(onClick = { onDelete(profile.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+                            IconButton(onClick = { editing = profile }) {
+                                Icon(Icons.Filled.Tune, contentDescription = "Настроить помощника")
+                            }
+                            if (!profile.isBuiltIn) {
+                                IconButton(onClick = { onDelete(profile.id) }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                                }
                             }
                         }
                     }
@@ -1114,6 +1121,8 @@ private fun AssistantsPage(
     if (creating || editing != null) {
         AssistantEditorDialog(
             initial = editing,
+            defaultProvider = defaultProvider,
+            defaultModel = defaultModel,
             onDismiss = { creating = false; editing = null },
             onSave = { profile -> onSave(profile); creating = false; editing = null }
         )
@@ -1123,6 +1132,8 @@ private fun AssistantsPage(
 @Composable
 private fun AssistantEditorDialog(
     initial: AssistantProfile?,
+    defaultProvider: String,
+    defaultModel: String,
     onDismiss: () -> Unit,
     onSave: (AssistantProfile) -> Unit
 ) {
@@ -1131,6 +1142,12 @@ private fun AssistantEditorDialog(
     var style by remember(initial?.id) { mutableStateOf(initial?.style.orEmpty()) }
     var color by remember(initial?.id) { mutableStateOf(initial?.avatarColor ?: "#8B5CF6") }
     var avatarUri by remember(initial?.id) { mutableStateOf(initial?.avatarUri) }
+    var provider by remember(initial?.id) {
+        mutableStateOf(initial?.provider?.takeIf { it.isNotBlank() } ?: defaultProvider)
+    }
+    var model by remember(initial?.id) {
+        mutableStateOf(initial?.model?.takeIf { it.isNotBlank() } ?: defaultModel)
+    }
     val context = LocalContext.current
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -1142,10 +1159,38 @@ private fun AssistantEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Новый помощник" else "Изменить помощника") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true)
                 OutlinedTextField(personality, { personality = it }, label = { Text("Характер") }, minLines = 2)
                 OutlinedTextField(style, { style = it }, label = { Text("Стиль общения") }, minLines = 2)
+                Text("ИИ-провайдер этого помощника", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("DeepSeek", "Groq", "Google Gemini").forEach { option ->
+                        FilterChip(
+                            selected = provider == option,
+                            onClick = {
+                                provider = option
+                                model = when (option) {
+                                    "DeepSeek" -> "deepseek-flash"
+                                    "Groq" -> "openai/gpt-oss-120b"
+                                    else -> "gemini-3.8-flash"
+                                }
+                            },
+                            label = { Text(option, fontSize = 10.sp) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Модель этого помощника") },
+                    singleLine = true
+                )
+                Text("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val selectedAvatar = avatarUri
                     if (selectedAvatar != null) UriAvatar(selectedAvatar, 48.dp, fallbackColor = color)
@@ -1171,7 +1216,10 @@ private fun AssistantEditorDialog(
                                 personality = personality.trim(),
                                 style = style.trim().ifBlank { "Пиши понятно, доброжелательно и по делу." },
                                 avatarColor = if (color.matches(Regex("^#[0-9A-Fa-f]{6}$"))) color else "#8B5CF6",
-                                avatarUri = avatarUri
+                                avatarUri = avatarUri,
+                                provider = provider,
+                                model = model.trim(),
+                                isBuiltIn = initial?.isBuiltIn ?: false
                             )
                         )
                     }
@@ -1262,7 +1310,9 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "ИИ-провайдер и модель", icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = "ИИ по умолчанию", icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
+                Text("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text("Провайдер по умолчанию", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     providers.forEach { provider ->
                         FilterChip(
@@ -1378,7 +1428,7 @@ private fun SettingsPage(
                         }
                     }
                 }
-                SliderLine("Прозрачность интерфейса", preferences.panelAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
+                SliderLine("Прозрачность панелей", preferences.panelAlpha, 0.25f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
                 SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
                 SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
                 SliderLine("Прозрачность иконок", preferences.iconAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(iconAlpha = it)) }, display = "${(preferences.iconAlpha * 100).toInt()}%")
@@ -1409,6 +1459,7 @@ private fun SettingsPage(
 @Composable
 private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, content: @Composable ColumnScope.() -> Unit) {
     Surface(
+        modifier = Modifier.animateContentSize(animationSpec = tween(200)),
         color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
         shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))

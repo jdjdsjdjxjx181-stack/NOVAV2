@@ -52,6 +52,14 @@ data class AssistantProfile(
     val isBuiltIn: Boolean = false
 )
 
+/** Stable, collision-resistant SharedPreferences namespace for one assistant's chat. */
+internal fun assistantChatStorageKey(assistantId: String): String {
+    val safeId = assistantId.trim().ifBlank { "yuki" }
+    val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(safeId.toByteArray(Charsets.UTF_8))
+    return "chat_$encoded"
+}
+
 val DefaultYuki = AssistantProfile(
     id = "yuki",
     name = "Юки",

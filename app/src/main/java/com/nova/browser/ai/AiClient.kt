@@ -15,9 +15,8 @@ object AiClient {
             "deepseek" -> requestGet("https://api.deepseek.com/models", apiKey)
             "groq" -> requestGet("https://api.groq.com/openai/v1/models", apiKey)
             "google gemini", "gemini" -> requestGet(
-                "https://generativelanguage.googleapis.com/v1beta/models?key=" +
-                    URLEncoder.encode(apiKey, Charsets.UTF_8.name()),
-                null
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                googleApiKey = apiKey
             )
             else -> throw IllegalArgumentException("Неизвестный ИИ-провайдер: $provider")
         }
@@ -40,13 +39,14 @@ object AiClient {
         }
     }
 
-    private fun requestGet(url: String, bearerKey: String?): JSONObject {
+    private fun requestGet(url: String, bearerKey: String? = null, googleApiKey: String? = null): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 25_000
             setRequestProperty("Accept", "application/json")
             bearerKey?.let { setRequestProperty("Authorization", "Bearer $it") }
+            googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
         }
         return try {
             val status = connection.responseCode
@@ -160,11 +160,11 @@ object AiClient {
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.75).put("maxOutputTokens", 2048))
         val encodedModel = URLEncoder.encode(model, Charsets.UTF_8.name())
-        val encodedKey = URLEncoder.encode(apiKey, Charsets.UTF_8.name())
         val response = request(
-            url = "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent?key=$encodedKey",
+            url = "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent",
             apiKeyHeader = null,
-            body = body
+            body = body,
+            googleApiKey = apiKey
         )
         return response.optJSONArray("candidates")
             ?.optJSONObject(0)
@@ -177,7 +177,7 @@ object AiClient {
             ?: throw IllegalStateException("Gemini вернул пустой ответ. Проверь модель и API-ключ.")
     }
 
-    private fun request(url: String, apiKeyHeader: String?, body: JSONObject): JSONObject {
+    private fun request(url: String, apiKeyHeader: String?, body: JSONObject, googleApiKey: String? = null): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
@@ -186,6 +186,7 @@ object AiClient {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
             apiKeyHeader?.let { setRequestProperty("Authorization", "Bearer $it") }
+            googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
         }
         return try {
             connection.outputStream.use { stream ->

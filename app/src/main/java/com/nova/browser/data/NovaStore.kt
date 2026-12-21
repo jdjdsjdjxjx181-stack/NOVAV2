@@ -10,10 +10,22 @@ class NovaStore(context: Context) {
 
     fun loadPreferences(): NovaPreferences {
         val json = prefs.getString(KEY_SETTINGS, null)?.let(::runCatchingJson) ?: return NovaPreferences()
+        val visualVersion = prefs.getInt(KEY_VISUAL_VERSION, 0)
+        val storedPanelAlpha = json.optDouble("panelAlpha", 0.72).toFloat().coerceIn(0.05f, 1f)
+        // The previous release used 0.88 as its default panel opacity. Apply the
+        // new transparent look once, while preserving any deliberately lower value.
+        val migratedPanelAlpha = if (visualVersion < 1 && storedPanelAlpha >= 0.86f) {
+            0.72f
+        } else {
+            storedPanelAlpha
+        }
+        if (visualVersion < 1) {
+            prefs.edit().putInt(KEY_VISUAL_VERSION, 1).apply()
+        }
         return NovaPreferences(
             theme = json.optString("theme", "dark"),
             accentHex = json.optString("accentHex", "#A78BFA"),
-            panelAlpha = json.optDouble("panelAlpha", 0.72).toFloat().coerceIn(0.05f, 1f),
+            panelAlpha = migratedPanelAlpha,
             cornerRadius = json.optDouble("cornerRadius", 22.0).toFloat().coerceIn(8f, 36f),
             uiScale = json.optDouble("uiScale", 1.0).toFloat().coerceIn(0.85f, 1.15f),
             iconAlpha = json.optDouble("iconAlpha", 1.0).toFloat().coerceIn(0.05f, 1f),
@@ -225,5 +237,6 @@ class NovaStore(context: Context) {
         const val KEY_CHAT = "chat" // legacy single-chat key, migrated to Yuki
         const val KEY_ASSISTANTS = "assistants"
         const val KEY_YUKI_PROFILE = "yuki_profile"
+        const val KEY_VISUAL_VERSION = "visual_version"
     }
 }

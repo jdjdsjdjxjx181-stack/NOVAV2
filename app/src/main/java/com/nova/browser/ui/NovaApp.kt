@@ -1424,7 +1424,8 @@ private fun AssistantChibiAvatar(
                 CustomAssistantMouth(
                     size = size,
                     x = assistant.mouthX,
-                    y = assistant.mouthY
+                    y = assistant.mouthY,
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
             }
             Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
@@ -1433,7 +1434,7 @@ private fun AssistantChibiAvatar(
 }
 
 @Composable
-private fun CustomAssistantMouth(size: Dp, x: Float, y: Float) {
+private fun CustomAssistantMouth(size: Dp, x: Float, y: Float, modifier: Modifier = Modifier) {
     val pulse = remember { Animatable(0.12f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1442,7 +1443,7 @@ private fun CustomAssistantMouth(size: Dp, x: Float, y: Float) {
         }
     }
     Box(
-        Modifier
+        modifier
             .offset(
                 x = size * x.coerceIn(0.05f, 0.95f) - 4.dp,
                 y = size * y.coerceIn(0.05f, 0.95f) - 2.dp
@@ -1799,6 +1800,7 @@ private fun AssistantEditorDialog(
                         else Text(name.take(1).ifBlank { "?" }.uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp)
                         Box(
                             Modifier
+                                .align(Alignment.TopStart)
                                 .offset(x = 88.dp * mouthX - 4.dp, y = 88.dp * mouthY - 2.dp)
                                 .size(width = 8.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(percent = 50))

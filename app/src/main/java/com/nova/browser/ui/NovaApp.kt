@@ -2,7 +2,9 @@ package com.nova.browser.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -163,6 +165,7 @@ fun NovaApp() {
 
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
+    var showWelcomeOverlay by remember { mutableStateOf(true) }
     var tabs by remember { mutableStateOf(listOf(BrowserTab())) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     val webViews = remember { mutableStateMapOf<String, WebView>() }
@@ -182,6 +185,11 @@ fun NovaApp() {
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
     val allAssistants = listOf(yukiProfile) + assistants
     val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: yukiProfile
+    val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
+    val activeModel = activeAssistant.model.ifBlank { preferences.model }
+    val activeOfflineMode = remember(page, activeAssistant.id, activeProvider) {
+        secrets.read(activeProvider).isNullOrBlank()
+    }
     val activeChat = assistantChats[activeAssistant.id].orEmpty()
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
@@ -343,6 +351,10 @@ fun NovaApp() {
         pageEntryProgress.snapTo(0.94f)
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
+    LaunchedEffect(Unit) {
+        delay(1_200L)
+        showWelcomeOverlay = false
+    }
 
     val accent = colorFromHex(preferences.accentHex)
     val colors = if (preferences.theme == "light") {
@@ -434,8 +446,9 @@ fun NovaApp() {
                                 streamingAssistantTexts.remove(activeAssistant.id)
                                 streamingAssistantComplete.remove(activeAssistant.id)
                             },
-                            provider = activeAssistant.provider.ifBlank { preferences.provider },
-                            offlineMode = secrets.read(activeAssistant.provider.ifBlank { preferences.provider }).isNullOrBlank(),
+                            provider = activeProvider,
+                            model = activeModel,
+                            offlineMode = activeOfflineMode,
                             sending = activeAssistantSending,
                             error = activeChatError,
                             onSend = ::sendChatMessage,
@@ -518,6 +531,35 @@ fun NovaApp() {
                         }
                     }
                 }
+                AnimatedVisibility(
+                    visible = showWelcomeOverlay,
+                    modifier = Modifier.fillMaxSize(),
+                    enter = fadeIn(animationSpec = tween(220)) +
+                        slideInVertically(animationSpec = tween(260), initialOffsetY = { it / 12 }),
+                    exit = fadeOut(animationSpec = tween(300)) +
+                        slideOutVertically(animationSpec = tween(300), targetOffsetY = { -it / 14 })
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0x55090611)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                            shape = RoundedCornerShape(26.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Text("Привет! С чем помочь?", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text("NOVA · браузер и личный ИИ-помощник", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -545,7 +587,12 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                 icon = {
                     when (target) {
                         NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Yuki -> Icon(painter = painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Yuki -> Image(
+                            painter = painterResource(R.drawable.yuki_chibi),
+                            contentDescription = label,
+                            modifier = Modifier.size(29.dp).offset(x = 2.dp, y = 3.dp).alpha(iconAlpha),
+                            contentScale = ContentScale.Fit
+                        )
                         NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Assistants -> Icon(painter = painterResource(R.drawable.nav_assistants_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
@@ -898,6 +945,7 @@ private fun YukiPage(
     streamedReplyTimestamp: Long?,
     onStreamingDisplayed: () -> Unit,
     provider: String,
+    model: String,
     offlineMode: Boolean,
     sending: Boolean,
     error: String?,
@@ -949,7 +997,7 @@ private fun YukiPage(
             shape = RoundedCornerShape(24.dp),
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = if (speakingNow) 0.52f else 0.28f)
+                MaterialTheme.colorScheme.primary.copy(alpha = if (sending) 0.42f else 0.22f)
             )
         ) {
             Row(
@@ -969,10 +1017,10 @@ private fun YukiPage(
                     Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            speakingNow -> "Отвечает тебе…"
-                            sending && streamingText.isNotBlank() -> "Готовит ответ…"
+                            sending && offlineMode -> "Отвечает · автономный режим"
+                            sending -> "Отвечает · $provider · $model"
                             offlineMode -> "Автономный режим · без API"
-                            else -> provider + " · ИИ-помощник"
+                            else -> "$provider · $model"
                         },
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.secondary,
@@ -1258,16 +1306,19 @@ private fun YukiChibiModel(
     speaking: Boolean,
     mouthAnimationEnabled: Boolean
 ) {
-    val mouthHeight by animateFloatAsState(
-        targetValue = if (mouthAnimationEnabled && speaking) 5.8f else 0f,
-        animationSpec = tween(durationMillis = 55),
-        label = "yukiModelMouthHeight"
-    )
-    val mouthWidth by animateFloatAsState(
-        targetValue = if (mouthAnimationEnabled && speaking) 4.8f else 0f,
-        animationSpec = tween(durationMillis = 55),
-        label = "yukiModelMouthWidth"
-    )
+    val mouthPulse = remember { Animatable(0f) }
+    LaunchedEffect(speaking, mouthAnimationEnabled) {
+        if (speaking && mouthAnimationEnabled) {
+            while (true) {
+                mouthPulse.animateTo(1f, animationSpec = tween(90))
+                mouthPulse.animateTo(0.12f, animationSpec = tween(95))
+            }
+        } else {
+            mouthPulse.animateTo(0f, animationSpec = tween(100))
+        }
+    }
+    val mouthHeight = if (speaking && mouthAnimationEnabled) 1.8f + mouthPulse.value * 4.1f else 0f
+    val mouthWidth = if (speaking && mouthAnimationEnabled) 4.8f else 0f
     val bodyLift by animateFloatAsState(
         targetValue = if (speaking) -1.5f else 0f,
         animationSpec = tween(durationMillis = 100),
@@ -1319,24 +1370,59 @@ private fun AssistantChibiAvatar(
     speaking: Boolean,
     mouthAnimationEnabled: Boolean
 ) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        when {
-            assistant.avatarUri != null -> UriAvatar(assistant.avatarUri, size, assistant.avatarColor)
-            assistant.isBuiltIn -> Image(
-                painter = painterResource(R.drawable.yuki_avatar),
-                contentDescription = assistant.name,
-                modifier = Modifier.size(size).clip(CircleShape),
-                contentScale = ContentScale.Crop
+    if (assistant.id == "yuki") {
+        Box(
+            Modifier.size(size * 1.22f).offset(x = 3.dp, y = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            YukiChibiModel(
+                size = size * 1.22f,
+                speaking = speaking,
+                mouthAnimationEnabled = mouthAnimationEnabled
             )
-            else -> Box(
-                Modifier.size(size).clip(CircleShape).background(colorFromHex(assistant.avatarColor)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(assistant.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
-            }
         }
-        Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
+    } else {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            when {
+                assistant.avatarUri != null -> UriAvatar(assistant.avatarUri, size, assistant.avatarColor)
+                else -> Box(
+                    Modifier.size(size).clip(CircleShape).background(colorFromHex(assistant.avatarColor)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(assistant.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+                }
+            }
+            if (assistant.avatarUri != null && speaking && mouthAnimationEnabled) {
+                CustomAssistantMouth(
+                    size = size,
+                    x = assistant.mouthX,
+                    y = assistant.mouthY
+                )
+            }
+            Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
+        }
     }
+}
+
+@Composable
+private fun CustomAssistantMouth(size: Dp, x: Float, y: Float) {
+    val pulse = remember { Animatable(0.12f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            pulse.animateTo(1f, animationSpec = tween(95))
+            pulse.animateTo(0.12f, animationSpec = tween(95))
+        }
+    }
+    Box(
+        Modifier
+            .offset(
+                x = size * x.coerceIn(0.05f, 0.95f) - 4.dp,
+                y = size * y.coerceIn(0.05f, 0.95f) - 2.dp
+            )
+            .size(width = 8.dp, height = (2f + pulse.value * 4f).dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color(0xFF71334F))
+    )
 }
 
 @Composable
@@ -1363,6 +1449,7 @@ private fun TypewriterText(
         }
 
         visibleCodePoints = 0
+        latestMouthState(true)
         val safeSpeed = speedMs.coerceIn(10, 70)
         while (visibleCodePoints < totalCodePoints) {
             val currentCount = visibleCodePoints
@@ -1370,8 +1457,6 @@ private fun TypewriterText(
             val nextCount = (currentCount + step).coerceAtMost(totalCodePoints)
             val prefix = codePointPrefix(text, nextCount)
             val lastCodePoint = text.codePointBefore(prefix.length)
-            val isLetter = Character.isLetterOrDigit(lastCodePoint)
-            latestMouthState(isLetter && currentCount % 3 != 1)
             visibleCodePoints = nextCount
             val pause = when (lastCodePoint) {
                 '.'.code, '!'.code, '?'.code, '…'.code -> 150L
@@ -1424,9 +1509,7 @@ private fun StreamingQueueText(
                 val nextCount = (currentCount + step).coerceAtMost(total)
                 val prefix = codePointPrefix(currentText, nextCount)
                 val lastCodePoint = currentText.codePointBefore(prefix.length)
-                latestMouthState(
-                    Character.isLetterOrDigit(lastCodePoint) && currentCount % 3 != 1
-                )
+                latestMouthState(true)
                 visibleCodePoints = nextCount
                 val pause = when (lastCodePoint) {
                     '.'.code, '!'.code, '?'.code, '…'.code -> 150L
@@ -1441,7 +1524,6 @@ private fun StreamingQueueText(
                 latestFinished()
                 break
             } else {
-                latestMouthState(false)
                 delay(24L)
             }
         }
@@ -1527,6 +1609,7 @@ private fun AssistantsPage(
 ) {
     var editing by remember { mutableStateOf<AssistantProfile?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var showYukiLockNotice by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1558,7 +1641,9 @@ private fun AssistantsPage(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             TextButton(onClick = { onSelect(profile.id) }) { Text("Выбрать") }
-                            IconButton(onClick = { editing = profile }) {
+                            IconButton(onClick = {
+                                if (profile.isBuiltIn) showYukiLockNotice = true else editing = profile
+                            }) {
                                 Icon(Icons.Filled.Tune, contentDescription = "Настроить помощника")
                             }
                             if (!profile.isBuiltIn) {
@@ -1581,6 +1666,16 @@ private fun AssistantsPage(
             onSave = { profile -> onSave(profile); creating = false; editing = null }
         )
     }
+    if (showYukiLockNotice) {
+        AlertDialog(
+            onDismissRequest = { showYukiLockNotice = false },
+            title = { Text("Дурак! Ты что творишь?") },
+            text = { Text("Юки — встроенный помощник NOVA. Её характер, чиби-аватар и базовые параметры анимации закреплены и не редактируются. Создай отдельного агента для собственных настроек.") },
+            confirmButton = {
+                TextButton(onClick = { showYukiLockNotice = false }) { Text("Понял") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1598,6 +1693,8 @@ private fun AssistantEditorDialog(
     var avatarUri by remember(initial?.id) { mutableStateOf(initial?.avatarUri) }
     var typingSpeedMs by remember(initial?.id) { mutableStateOf(initial?.typingSpeedMs ?: 22) }
     var mouthAnimationEnabled by remember(initial?.id) { mutableStateOf(initial?.mouthAnimationEnabled ?: true) }
+    var mouthX by remember(initial?.id) { mutableStateOf(initial?.mouthX ?: 0.5f) }
+    var mouthY by remember(initial?.id) { mutableStateOf(initial?.mouthY ?: 0.58f) }
     var provider by remember(initial?.id) {
         mutableStateOf(initial?.provider?.takeIf { it.isNotBlank() } ?: defaultProvider)
     }
@@ -1662,6 +1759,12 @@ private fun AssistantEditorDialog(
                     }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text("Цвет аватара HEX") }, singleLine = true)
+                Text("Положение рта на аватаре", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("По горизонтали · ${(mouthX * 100).toInt()}%", fontSize = 11.sp)
+                Slider(value = mouthX, onValueChange = { mouthX = it }, valueRange = 0.05f..0.95f)
+                Text("По вертикали · ${(mouthY * 100).toInt()}%", fontSize = 11.sp)
+                Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
+                Text("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = mouthAnimationEnabled,
@@ -1694,7 +1797,9 @@ private fun AssistantEditorDialog(
                                 model = model.trim(),
                                 isBuiltIn = initial?.isBuiltIn ?: false,
                                 typingSpeedMs = typingSpeedMs.coerceIn(10, 70),
-                                mouthAnimationEnabled = mouthAnimationEnabled
+                                mouthAnimationEnabled = mouthAnimationEnabled,
+                                mouthX = mouthX.coerceIn(0.05f, 0.95f),
+                                mouthY = mouthY.coerceIn(0.05f, 0.95f)
                             )
                         )
                     }

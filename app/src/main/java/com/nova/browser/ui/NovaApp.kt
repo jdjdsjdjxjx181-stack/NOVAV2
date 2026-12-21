@@ -97,6 +97,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,6 +134,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.nova.browser.R
 import com.nova.browser.ai.AiClient
+import com.nova.browser.ai.OfflineAssistantReplies
 import com.nova.browser.browser.BrowserUtils
 import com.nova.browser.data.AssistantProfile
 import com.nova.browser.data.Bookmark
@@ -263,7 +265,12 @@ fun NovaApp() {
             try {
                 val apiKey = secrets.read(provider)
                 if (apiKey.isNullOrBlank()) {
-                    throw IllegalStateException("Добавь API-ключ $provider в настройках NOVA.")
+                    val localReply = OfflineAssistantReplies.reply(targetAssistant, message)
+                    val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
+                        ChatMessage(role = "assistant", text = localReply)
+                    assistantChats[assistantId] = completedMessages
+                    store.saveChat(assistantId, completedMessages)
+                    return@launch
                 }
                 val systemPrompt = "Ты — " + targetAssistant.name +
                     ". Характер: " + targetAssistant.personality +
@@ -370,9 +377,9 @@ fun NovaApp() {
                             onCloseTab = ::closeTab,
                             onBookmark = ::addCurrentBookmark,
                             onQuickLink = ::navigate,
-                            onUrlChanged = { url -> updateTab(activeTab.id) { it.copy(url = url) } },
-                            onPageFinished = { url, title ->
-                                updateTab(activeTab.id) { it.copy(url = url, title = title.ifBlank { url }) }
+                            onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
+                            onPageFinished = { tabId, url, title ->
+                                updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
                                 store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
                                 history = store.loadHistory()
                             },
@@ -389,6 +396,7 @@ fun NovaApp() {
                             panelAlpha = preferences.panelAlpha,
                             messages = activeChat,
                             provider = activeAssistant.provider.ifBlank { preferences.provider },
+                            offlineMode = secrets.read(activeAssistant.provider.ifBlank { preferences.provider }).isNullOrBlank(),
                             sending = activeAssistantSending,
                             error = activeChatError,
                             onSend = ::sendChatMessage,
@@ -524,8 +532,8 @@ private fun BrowserPage(
     onCloseTab: (String) -> Unit,
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
-    onUrlChanged: (String) -> Unit,
-    onPageFinished: (String, String) -> Unit,
+    onUrlChanged: (String, String) -> Unit,
+    onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
     onBack: () -> Unit,
     onHome: () -> Unit,
@@ -694,24 +702,26 @@ private fun BrowserPage(
                     }
                 }
             } else {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        webViews[tab.id] ?: createWebView(
-                            context = viewContext,
-                            onUrlChanged = onUrlChanged,
-                            onVisitedPage = onPageFinished
-                        ).also { created ->
-                            webViews[tab.id] = created
-                            if (tab.url.isNotBlank() && tab.url != "about:blank") created.loadUrl(tab.url)
+                key(tab.id) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { viewContext ->
+                            webViews[tab.id] ?: createWebView(
+                                context = viewContext,
+                                onUrlChanged = { url -> onUrlChanged(tab.id, url) },
+                                onVisitedPage = { url, title -> onPageFinished(tab.id, url, title) }
+                            ).also { created ->
+                                webViews[tab.id] = created
+                                if (tab.url.isNotBlank() && tab.url != "about:blank") created.loadUrl(tab.url)
+                            }
+                        },
+                        update = { webView ->
+                            if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
+                                webView.loadUrl(tab.url)
+                            }
                         }
-                    },
-                    update = { webView ->
-                        if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
-                            webView.loadUrl(tab.url)
-                        }
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -845,6 +855,7 @@ private fun YukiPage(
     panelAlpha: Float,
     messages: List<ChatMessage>,
     provider: String,
+    offlineMode: Boolean,
     sending: Boolean,
     error: String?,
     onSend: (String) -> Unit,
@@ -889,7 +900,11 @@ private fun YukiPage(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${provider} · ИИ-помощник", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    if (offlineMode) "Автономный режим · без API" else "$provider · ИИ-помощник",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
             IconButton(onClick = onClear, enabled = !sending) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
         }

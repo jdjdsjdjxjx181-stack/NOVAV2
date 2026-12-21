@@ -181,8 +181,8 @@ fun NovaApp() {
     val webViews = remember { mutableStateMapOf<String, WebView>() }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
-    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model, secrets::has)) }
-    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model, secrets::has)) }
+    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model) { !secrets.read(it).isNullOrBlank() }) }
+    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model) { !secrets.read(it).isNullOrBlank() }) }
     val assistantChats = remember {
         mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
     }
@@ -199,7 +199,7 @@ fun NovaApp() {
     val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
     val activeModel = activeAssistant.model.ifBlank { preferences.model }
     val activeOfflineMode = !activeAssistant.apiEnabled
-    val activeApiKeyAvailable = secrets.has(activeProvider)
+    val activeApiKeyAvailable = !secrets.read(activeProvider).isNullOrBlank()
     val activeChat = assistantChats[activeAssistant.id].orEmpty()
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
@@ -376,6 +376,7 @@ fun NovaApp() {
         scope.launch {
             try {
                 val availableModels = AiClient.listModels(provider, apiKey)
+                if (availableModels.isEmpty()) throw IllegalStateException("Провайдер не вернул список доступных моделей.")
                 val selectedModel = profile.model.takeIf { it in availableModels } ?: availableModels.first()
                 saveAssistantProfile(profile.copy(apiEnabled = true, model = selectedModel))
                 chatErrors.remove(assistantId)
@@ -462,7 +463,7 @@ fun NovaApp() {
                     )
                     .padding(innerPadding)
             ) {
-                WallpaperLayer(preferences.wallpaperUri, blurRadius = (2f + startupBlur).dp)
+                WallpaperLayer(preferences.wallpaperUri, blurRadius = (4f + startupBlur).dp)
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -1132,10 +1133,12 @@ private fun YukiPage(
                     Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            sending && offlineMode -> "Отвечает · автономный режим"
+                            sending && offlineMode -> "Отвечает · офлайн"
+                            sending && !apiKeyAvailable -> "Отвечает · API-ключ не найден"
                             sending -> "Отвечает · $provider · $model"
-                            offlineMode -> "Автономный режим · без API"
-                            else -> "$provider · $model"
+                            offlineMode -> "Оффлайн · локальные ответы"
+                            !apiKeyAvailable -> "API включён · ключ не найден"
+                            else -> "API · $provider · $model"
                         },
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.secondary,
@@ -1876,6 +1879,7 @@ private fun AssistantEditorDialog(
     var mouthAnimationEnabled by remember(initial?.id) { mutableStateOf(initial?.mouthAnimationEnabled ?: true) }
     var mouthX by remember(initial?.id) { mutableStateOf(initial?.mouthX ?: 0.5f) }
     var mouthY by remember(initial?.id) { mutableStateOf(initial?.mouthY ?: 0.58f) }
+    var replyTextHex by remember(initial?.id) { mutableStateOf(initial?.replyTextHex ?: "#F5F1FF") }
     var provider by remember(initial?.id) {
         mutableStateOf(initial?.provider?.takeIf { it.isNotBlank() } ?: defaultProvider)
     }
@@ -1967,6 +1971,25 @@ private fun AssistantEditorDialog(
                 Text("По вертикали · ${(mouthY * 100).toInt()}%", fontSize = 11.sp)
                 Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
                 Text("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                Text("Цвет текста ответов", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
+                        Box(
+                            Modifier.size(26.dp).clip(CircleShape).background(colorFromHex(hex))
+                                .border(if (replyTextHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                                .clickable { replyTextHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (replyTextHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = replyTextHex,
+                    onValueChange = { replyTextHex = it },
+                    label = { Text("HEX-цвет текста") },
+                    singleLine = true
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = mouthAnimationEnabled,
@@ -2001,7 +2024,9 @@ private fun AssistantEditorDialog(
                                 typingSpeedMs = typingSpeedMs.coerceIn(10, 70),
                                 mouthAnimationEnabled = mouthAnimationEnabled,
                                 mouthX = mouthX.coerceIn(0.05f, 0.95f),
-                                mouthY = mouthY.coerceIn(0.05f, 0.95f)
+                                mouthY = mouthY.coerceIn(0.05f, 0.95f),
+                                replyTextHex = replyTextHex.takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#F5F1FF",
+                                apiEnabled = initial?.apiEnabled ?: false
                             )
                         )
                     }

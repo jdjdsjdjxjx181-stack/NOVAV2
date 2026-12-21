@@ -19,7 +19,9 @@ object OfflineAssistantReplies {
             assistant.style.contains("сарказ", ignoreCase = true)
         val name = assistant.name.ifBlank { "Помощник" }
 
-        fun hasAny(vararg phrases: String): Boolean = phrases.any { text.contains(it) }
+        fun hasAny(vararg phrases: String): Boolean = phrases.any { phrase ->
+            if (' ' in phrase) text.contains(phrase) else phrase in words
+        }
         fun pick(options: List<String>): String = options[(text.length + assistant.id.length) % options.size]
 
         return when {

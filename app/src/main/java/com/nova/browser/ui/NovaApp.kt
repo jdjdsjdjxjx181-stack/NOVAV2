@@ -760,7 +760,14 @@ fun NovaApp() {
 
 @Composable
 private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
-    NavigationBar(modifier = Modifier.animateContentSize(animationSpec = tween(180)), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), tonalElevation = 0.dp) {
+    NavigationBar(
+        modifier = Modifier
+            .animateContentSize(animationSpec = tween(180))
+            .clip(RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp))
+            .border(1.dp, Color(0x55C6B4FF), RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp)),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.96f).coerceIn(0.28f, 0.78f)),
+        tonalElevation = 0.dp
+    ) {
         val items = listOf(
             Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
             Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
@@ -2785,16 +2792,31 @@ private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, co
     Surface(
         modifier = Modifier.animateContentSize(animationSpec = tween(200)),
         color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        shape = RoundedCornerShape(21.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55D2C1FF))
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(title, fontWeight = FontWeight.Bold)
+        Box {
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.075f), Color.Transparent, Color(0x16100B2A))
+                    )
+                )
+            )
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(31.dp).clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x665F42AA)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = Color(0xFFD8C5FF), modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                }
+                content()
             }
-            content()
         }
     }
 }
@@ -2849,14 +2871,14 @@ private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
         Image(
             bitmap = currentBitmap,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.34f),
+            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.42f),
             contentScale = ContentScale.Crop
         )
     } else {
         Image(
             painter = painterResource(R.drawable.nova_sakura_bg),
             contentDescription = "Ночная сакура и японский дом",
-            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.42f),
+            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.54f),
             contentScale = ContentScale.Crop
         )
     }

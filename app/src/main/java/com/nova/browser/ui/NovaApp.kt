@@ -159,6 +159,7 @@ import com.nova.browser.data.ChatMessage
 import com.nova.browser.data.HistoryEntry
 import com.nova.browser.data.NovaPreferences
 import com.nova.browser.data.NovaStore
+import com.nova.browser.data.withValidatedApiConnection
 import com.nova.browser.security.SecretsStore
 import java.util.UUID
 

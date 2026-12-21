@@ -62,9 +62,9 @@ class SecretsStore(context: Context) {
     fun deleteAssistant(assistantId: String) {
         val safeAssistant = assistantId.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "assistant" }
         val prefix = "api_${safeAssistant}_"
-        prefs.edit().apply {
-            prefs.all.keys.filter { it.startsWith(prefix) }.forEach(::remove)
-        }.apply()
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(prefix) }.forEach { key -> editor.remove(key) }
+        editor.apply()
     }
 
     private fun saveEncrypted(storageKey: String, value: String) {

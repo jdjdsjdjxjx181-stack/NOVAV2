@@ -58,6 +58,15 @@ class SecretsStore(context: Context) {
         edit.apply()
     }
 
+    /** Remove every provider key that belongs to a deleted custom assistant. */
+    fun deleteAssistant(assistantId: String) {
+        val safeAssistant = assistantId.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "assistant" }
+        val prefix = "api_${safeAssistant}_"
+        prefs.edit().apply {
+            prefs.all.keys.filter { it.startsWith(prefix) }.forEach(::remove)
+        }.apply()
+    }
+
     private fun saveEncrypted(storageKey: String, value: String) {
         val clean = value.trim()
         if (clean.isEmpty()) {

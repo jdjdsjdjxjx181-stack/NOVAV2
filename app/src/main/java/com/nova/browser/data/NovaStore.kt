@@ -158,7 +158,9 @@ class NovaStore(context: Context) {
                 avatarUri = item.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
                 provider = item.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
                 model = item.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
-                isBuiltIn = false
+                isBuiltIn = false,
+                typingSpeedMs = item.optInt("typingSpeedMs", 22).coerceIn(10, 70),
+                mouthAnimationEnabled = item.optBoolean("mouthAnimationEnabled", true)
             )
         }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
         // One-time migration: freeze the old global provider/model as this profile's
@@ -197,7 +199,9 @@ class NovaStore(context: Context) {
             avatarUri = stored.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
             provider = stored.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
             model = stored.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
-            isBuiltIn = true
+            isBuiltIn = true,
+            typingSpeedMs = stored.optInt("typingSpeedMs", DefaultYuki.typingSpeedMs).coerceIn(10, 70),
+            mouthAnimationEnabled = stored.optBoolean("mouthAnimationEnabled", DefaultYuki.mouthAnimationEnabled)
         )
         // Upgrade only the shipped legacy defaults. Preserve any custom Yuki persona.
         if (profile.personality != stored.optString("personality") ||
@@ -220,6 +224,8 @@ class NovaStore(context: Context) {
         .put("avatarUri", profile.avatarUri)
         .put("provider", profile.provider)
         .put("model", profile.model)
+        .put("typingSpeedMs", profile.typingSpeedMs.coerceIn(10, 70))
+        .put("mouthAnimationEnabled", profile.mouthAnimationEnabled)
 
     private fun chatKey(assistantId: String): String = assistantChatStorageKey(assistantId)
 

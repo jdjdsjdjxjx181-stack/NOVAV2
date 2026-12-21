@@ -105,6 +105,184 @@ object AiClient {
         }
     }
 
+
+    /**
+     * Receive incremental answer chunks using the provider's SSE endpoint.
+     * The caller falls back to [reply] if SSE is rejected by a proxy/provider.
+     */
+    suspend fun replyStreaming(
+        provider: String,
+        model: String,
+        apiKey: String,
+        systemPrompt: String,
+        previousMessages: List<Pair<String, String>>,
+        userMessage: String,
+        onChunk: (String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val cleanApiKey = apiKey.trim()
+        require(cleanApiKey.isNotEmpty()) { "Добавь API-ключ провайдера в настройки NOVA." }
+        require(model.isNotBlank()) { "Укажи название модели в настройках." }
+        when (provider.lowercase()) {
+            "deepseek" -> openAiCompatibleStreaming(
+                endpoint = "https://api.deepseek.com/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage,
+                onChunk = onChunk
+            )
+            "groq" -> openAiCompatibleStreaming(
+                endpoint = "https://api.groq.com/openai/v1/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage,
+                onChunk = onChunk
+            )
+            "google gemini", "gemini" -> geminiStreaming(
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage,
+                onChunk = onChunk
+            )
+            else -> throw IllegalArgumentException("Неизвестный ИИ-провайдер: $provider")
+        }
+    }
+
+    private fun openAiCompatibleStreaming(
+        endpoint: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        previousMessages: List<Pair<String, String>>,
+        userMessage: String,
+        onChunk: (String) -> Unit
+    ): String {
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", systemPrompt))
+        previousMessages.takeLast(16).forEach { (role, text) ->
+            messages.put(JSONObject().put("role", if (role == "assistant") "assistant" else "user").put("content", text))
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userMessage))
+        val body = JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", 0.75)
+            .put("stream", true)
+        val output = StringBuilder()
+        streamRequest(endpoint, apiKey, body) { event ->
+            val delta = event.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("delta")
+                ?.optString("content")
+                .orEmpty()
+            if (delta.isNotEmpty()) {
+                output.append(delta)
+                onChunk(delta)
+            }
+        }
+        return output.toString().ifBlank { throw IllegalStateException("Провайдер не прислал потоковый ответ.") }
+    }
+
+    private fun geminiStreaming(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        previousMessages: List<Pair<String, String>>,
+        userMessage: String,
+        onChunk: (String) -> Unit
+    ): String {
+        val contents = JSONArray()
+        previousMessages.takeLast(16).forEach { (role, text) ->
+            contents.put(
+                JSONObject()
+                    .put("role", if (role == "assistant") "model" else "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", text)))
+            )
+        }
+        contents.put(
+            JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", userMessage)))
+        )
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("temperature", 0.75).put("maxOutputTokens", 2048))
+        val encodedModel = URLEncoder.encode(model, Charsets.UTF_8.name())
+        val output = StringBuilder()
+        streamRequest(
+            url = "https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:streamGenerateContent?alt=sse",
+            apiKey = null,
+            body = body,
+            googleApiKey = apiKey
+        ) { event ->
+            val parts = event.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?: JSONArray()
+            for (index in 0 until parts.length()) {
+                val delta = parts.optJSONObject(index)?.optString("text").orEmpty()
+                if (delta.isNotEmpty()) {
+                    output.append(delta)
+                    onChunk(delta)
+                }
+            }
+        }
+        return output.toString().ifBlank { throw IllegalStateException("Gemini не прислал потоковый ответ.") }
+    }
+
+    private fun streamRequest(
+        url: String,
+        apiKey: String?,
+        body: JSONObject,
+        googleApiKey: String? = null,
+        onEvent: (JSONObject) -> Unit
+    ) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("Cache-Control", "no-cache")
+            apiKey?.let { setRequestProperty("Authorization", "Bearer $it") }
+            googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
+        }
+        try {
+            connection.outputStream.use { stream ->
+                stream.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val errorBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val errorJson = runCatching { JSONObject(errorBody) }.getOrNull()
+                val message = errorJson?.optJSONObject("error")?.optString("message")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "HTTP $status. Потоковый ответ недоступен."
+                throw IllegalStateException(message)
+            }
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val payload = line.removePrefix("data:").trim()
+                    if (payload.isBlank()) continue
+                    if (payload == "[DONE]") break
+                    val event = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                    onEvent(event)
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun openAiCompatible(
         endpoint: String,
         apiKey: String,

@@ -49,7 +49,9 @@ data class AssistantProfile(
     val avatarUri: String? = null,
     val provider: String = "",
     val model: String = "",
-    val isBuiltIn: Boolean = false
+    val isBuiltIn: Boolean = false,
+    val typingSpeedMs: Int = 22,
+    val mouthAnimationEnabled: Boolean = true
 )
 
 /** Stable, collision-resistant SharedPreferences namespace for one assistant's chat. */
@@ -66,5 +68,7 @@ val DefaultYuki = AssistantProfile(
     personality = "Жёсткая цундере: холодная, дерзкая и немного высокомерная. Резко реагирует на глупости, язвит и поддразнивает, но не унижает по-настоящему и не проявляет злобы. Заботу маскирует раздражением, не признаёт её напрямую. При этом всегда старается дать точный, полезный и понятный ответ.",
     style = "Русский язык. Уверенные короткие реплики, сухой сарказм, колкие замечания и редкие характерные фразы вроде «Хмпф» и «Не делай неправильных выводов». Сначала может звучать резко, затем даёт полноценный ответ. Не превращает каждый ответ в одинаковую сценку и не жертвует точностью ради образа.",
     avatarColor = "#B69CFF",
-    isBuiltIn = true
+    isBuiltIn = true,
+    typingSpeedMs = 22,
+    mouthAnimationEnabled = true
 )

@@ -97,6 +97,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -123,6 +124,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
@@ -131,6 +133,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.nova.browser.R
 import com.nova.browser.ai.AiClient
@@ -171,6 +174,9 @@ fun NovaApp() {
     }
     var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
     val chatErrors = remember { mutableStateMapOf<String, String>() }
+    val streamingAssistantTexts = remember { mutableStateMapOf<String, String>() }
+    val streamingMouthStates = remember { mutableStateMapOf<String, Boolean>() }
+    val streamedReplyTimestamps = remember { mutableStateMapOf<String, Long>() }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
     val allAssistants = listOf(yukiProfile) + assistants
@@ -259,39 +265,65 @@ fun NovaApp() {
         assistantChats[assistantId] = updatedMessages
         store.saveChat(assistantId, updatedMessages)
         chatErrors.remove(assistantId)
+        streamingAssistantTexts.remove(assistantId)
+        streamingMouthStates[assistantId] = false
+        streamedReplyTimestamps.remove(assistantId)
         sendingAssistantIds = sendingAssistantIds + assistantId
 
         scope.launch {
             try {
                 val apiKey = secrets.read(provider)
-                if (apiKey.isNullOrBlank()) {
-                    val localReply = OfflineAssistantReplies.reply(targetAssistant, message)
-                    val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
-                        ChatMessage(role = "assistant", text = localReply)
-                    assistantChats[assistantId] = completedMessages
-                    store.saveChat(assistantId, completedMessages)
-                    return@launch
+                val reply = if (apiKey.isNullOrBlank()) {
+                    OfflineAssistantReplies.reply(targetAssistant, message)
+                } else {
+                    val systemPrompt = "Ты — " + targetAssistant.name +
+                        ". Характер: " + targetAssistant.personality +
+                        "\nСтиль общения: " + targetAssistant.style +
+                        "\nВсегда соблюдай характер этого помощника, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
+                    val streamed = StringBuilder()
+                    try {
+                        AiClient.replyStreaming(
+                            provider = provider,
+                            model = model,
+                            apiKey = apiKey,
+                            systemPrompt = systemPrompt,
+                            previousMessages = previous.takeLast(16).map { it.role to it.text },
+                            userMessage = message
+                        ) { chunk ->
+                            streamed.append(chunk)
+                            val visible = streamed.toString()
+                            streamingAssistantTexts[assistantId] = visible
+                            val lastCharacter = visible.lastOrNull()
+                            streamingMouthStates[assistantId] =
+                                lastCharacter?.isLetterOrDigit() == true && visible.length % 3 != 0
+                        }
+                    } catch (streamError: Exception) {
+                        if (streamed.isNotEmpty()) streamed.toString()
+                        else AiClient.reply(
+                            provider = provider,
+                            model = model,
+                            apiKey = apiKey,
+                            systemPrompt = systemPrompt,
+                            previousMessages = previous.takeLast(16).map { it.role to it.text },
+                            userMessage = message
+                        )
+                    }
                 }
-                val systemPrompt = "Ты — " + targetAssistant.name +
-                    ". Характер: " + targetAssistant.personality +
-                    "\nСтиль общения: " + targetAssistant.style +
-                    "\nВсегда соблюдай характер этого помощника, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
-                val reply = AiClient.reply(
-                    provider = provider,
-                    model = model,
-                    apiKey = apiKey,
-                    systemPrompt = systemPrompt,
-                    previousMessages = previous.takeLast(16).map { it.role to it.text },
-                    userMessage = message
-                )
+                if (reply.isBlank()) throw IllegalStateException("ИИ вернул пустой ответ.")
+                val createdAt = System.currentTimeMillis()
+                if (streamingAssistantTexts[assistantId].orEmpty().isNotBlank()) {
+                    streamedReplyTimestamps[assistantId] = createdAt
+                }
                 val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
-                    ChatMessage(role = "assistant", text = reply)
+                    ChatMessage(role = "assistant", text = reply, createdAt = createdAt)
                 assistantChats[assistantId] = completedMessages
                 store.saveChat(assistantId, completedMessages)
             } catch (error: Exception) {
                 chatErrors[assistantId] = error.message
                     ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
             } finally {
+                streamingAssistantTexts.remove(assistantId)
+                streamingMouthStates[assistantId] = false
                 sendingAssistantIds = sendingAssistantIds - assistantId
             }
         }
@@ -395,6 +427,9 @@ fun NovaApp() {
                             assistant = activeAssistant,
                             panelAlpha = preferences.panelAlpha,
                             messages = activeChat,
+                            streamingText = streamingAssistantTexts[activeAssistant.id].orEmpty(),
+                            streamingMouthOpen = streamingMouthStates[activeAssistant.id] == true,
+                            streamedReplyTimestamp = streamedReplyTimestamps[activeAssistant.id],
                             provider = activeAssistant.provider.ifBlank { preferences.provider },
                             offlineMode = secrets.read(activeAssistant.provider.ifBlank { preferences.provider }).isNullOrBlank(),
                             sending = activeAssistantSending,
@@ -854,6 +889,9 @@ private fun YukiPage(
     assistant: AssistantProfile,
     panelAlpha: Float,
     messages: List<ChatMessage>,
+    streamingText: String,
+    streamingMouthOpen: Boolean,
+    streamedReplyTimestamp: Long?,
     provider: String,
     offlineMode: Boolean,
     sending: Boolean,
@@ -862,52 +900,72 @@ private fun YukiPage(
     onClear: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    // Draft text and scroll position belong to this assistant, not to the shared chat screen.
     var input by remember(assistant.id) { mutableStateOf("") }
+    var mouthOpen by remember(assistant.id) { mutableStateOf(false) }
+    var activeTypewriterKey by remember(assistant.id) { mutableStateOf<String?>(null) }
+    val knownMessageKeys = remember(assistant.id) {
+        mutableStateListOf<String>().apply {
+            messages.forEachIndexed { index, message -> add(chatMessageKey(index, message)) }
+        }
+    }
     val keyboard = LocalSoftwareKeyboardController.current
-    val chatListState = remember(assistant.id) {
-        androidx.compose.foundation.lazy.LazyListState()
+    val chatListState = remember(assistant.id) { androidx.compose.foundation.lazy.LazyListState() }
+
+    LaunchedEffect(assistant.id, messages.size, messages.lastOrNull()?.createdAt, streamedReplyTimestamp) {
+        val lastIndex = messages.lastIndex
+        val last = messages.lastOrNull()
+        if (last != null && last.role == "assistant") {
+            val key = chatMessageKey(lastIndex, last)
+            if (key !in knownMessageKeys) {
+                knownMessageKeys.add(key)
+                if (last.createdAt != streamedReplyTimestamp) {
+                    activeTypewriterKey = key
+                    mouthOpen = false
+                }
+            }
+        }
     }
 
-    LaunchedEffect(assistant.id, messages.size, sending, error) {
+    val streamScrollBucket = streamingText.length / 36
+    LaunchedEffect(assistant.id, messages.size, sending, error, streamScrollBucket) {
         val itemCount = messages.size +
             (if (messages.isEmpty()) 1 else 0) +
-            (if (sending) 1 else 0) +
+            (if (streamingText.isNotBlank()) 1 else 0) +
+            (if (sending && streamingText.isBlank()) 1 else 0) +
             (if (error != null) 1 else 0)
         if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
     }
+
+    val speakingNow = if (streamingText.isNotBlank()) streamingMouthOpen else mouthOpen
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (assistant.isBuiltIn) {
-                Image(
-                    painter = painterResource(R.drawable.yuki_avatar),
-                    contentDescription = assistant.name,
-                    modifier = Modifier.size(58.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else if (assistant.avatarUri != null) {
-                UriAvatar(assistant.avatarUri, 58.dp, assistant.avatarColor)
-            } else {
-                Box(
-                    Modifier.size(58.dp).clip(CircleShape)
-                        .background(colorFromHex(assistant.avatarColor))
-                        .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(assistant.name.take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            AssistantChibiAvatar(
+                assistant = assistant,
+                size = 66.dp,
+                speaking = speakingNow,
+                mouthAnimationEnabled = assistant.mouthAnimationEnabled
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (offlineMode) "Автономный режим · без API" else "$provider · ИИ-помощник",
+                    when {
+                        sending && streamingText.isNotBlank() -> "Печатает ответ…"
+                        offlineMode -> "Автономный режим · без API"
+                        else -> provider + " · ИИ-помощник"
+                    },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.secondary
                 )
             }
-            IconButton(onClick = onClear, enabled = !sending) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Tune, contentDescription = "Настройки помощника")
+            }
+            IconButton(onClick = onClear, enabled = !sending) {
+                Icon(Icons.Filled.Delete, contentDescription = "Очистить чат")
+            }
         }
+
         Surface(
             modifier = Modifier.animateContentSize(animationSpec = tween(180)),
             color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
@@ -916,87 +974,155 @@ private fun YukiPage(
         ) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${assistant.name} на связи", fontWeight = FontWeight.SemiBold)
-                    Text("Характер и стиль ответа задаются профилем помощника.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(assistant.name + " на связи", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (assistant.id == "yuki") "Хмпф. Не думай, что я тут ради тебя. Просто чат открыт."
+                        else "Характер, аватар и скорость ответа принадлежат этому помощнику.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
-                TextButton(onClick = onOpenSettings) { Text("API") }
+                TextButton(onClick = onOpenSettings) { Text("Профиль") }
             }
         }
 
         LazyColumn(
             state = chatListState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            reverseLayout = false,
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             if (messages.isEmpty()) {
-                item {
-                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(
-                                when {
-                                    offlineMode && assistant.id == "yuki" -> "Хмпф. API-ключа нет, но я всё ещё на месте."
-                                    offlineMode -> "${assistant.name} на связи в автономном режиме."
-                                    else -> "Хмпф. Ну и что будем искать?"
-                                },
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                if (offlineMode) {
-                                    "Пока доступны локальные реплики: приветствие, благодарность, знакомство, шутки и помощь. Для свободных ответов нужен API."
-                                } else {
-                                    "Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом."
-                                },
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                }
-            }
-            itemsIndexed(
-                messages,
-                key = { index, message -> "${message.createdAt}_${message.role}_$index" }
-            ) { index, message ->
-                val fromUser = message.role == "user"
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(animationSpec = tween(170)) +
-                        slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 10 })
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
-                        val bubbleColor = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                        val bubbleTextColor = if (fromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                item(key = "welcome-" + assistant.id) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistantChibiAvatar(assistant, 48.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
                         Surface(
-                            modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(180)),
-                            color = bubbleColor.copy(alpha = panelAlpha),
-                            shape = RoundedCornerShape(18.dp)
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+                            shape = RoundedCornerShape(18.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                         ) {
-                            Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = bubbleTextColor.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(3.dp))
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                 Text(
-                                    message.text,
-                                    fontSize = 15.sp,
-                                    lineHeight = 23.sp,
-                                    color = bubbleTextColor,
-                                    fontWeight = FontWeight.Medium
+                                    when {
+                                        offlineMode && assistant.id == "yuki" -> "Хмпф. API-ключа нет, но я всё ещё на месте."
+                                        offlineMode -> assistant.name + " на связи в автономном режиме."
+                                        else -> "Ну? Что будем разбирать?"
+                                    },
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (offlineMode) {
+                                        "Пока отвечаю подготовленными локальными фразами. Для свободного диалога подключи API."
+                                    } else {
+                                        "Напиши вопрос — ответ появится постепенно, а аватар будет двигать ртом во время речи."
+                                    },
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                         }
                     }
                 }
             }
-            if (sending) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("${assistant.name} печатает…", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+
+            itemsIndexed(
+                messages,
+                key = { index, message -> chatMessageKey(index, message) }
+            ) { index, message ->
+                val fromUser = message.role == "user"
+                val messageKey = chatMessageKey(index, message)
+                val animateThisMessage = !fromUser && messageKey == activeTypewriterKey
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(animationSpec = tween(170)) +
+                        slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 10 })
+                ) {
+                    if (fromUser) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Surface(
+                                modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(160)),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = panelAlpha),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                    Text("Ты", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AssistantChibiAvatar(
+                                assistant,
+                                42.dp,
+                                speaking = animateThisMessage && mouthOpen,
+                                mouthAnimationEnabled = assistant.mouthAnimationEnabled
+                            )
+                            Surface(
+                                modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(120)),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+                                shape = RoundedCornerShape(18.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            ) {
+                                Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                    Text(assistant.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(3.dp))
+                                    if (animateThisMessage) {
+                                        TypewriterText(
+                                            text = message.text,
+                                            speedMs = assistant.typingSpeedMs,
+                                            animate = true,
+                                            onMouthState = { mouthOpen = it },
+                                            onFinished = {
+                                                if (activeTypewriterKey == messageKey) activeTypewriterKey = null
+                                                mouthOpen = false
+                                            }
+                                        )
+                                    } else {
+                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            if (streamingText.isNotBlank()) {
+                item(key = "streaming-" + assistant.id) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistantChibiAvatar(
+                            assistant,
+                            42.dp,
+                            speaking = streamingMouthOpen,
+                            mouthAnimationEnabled = assistant.mouthAnimationEnabled
+                        )
+                        Surface(
+                            modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(120)),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+                            shape = RoundedCornerShape(18.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        ) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                Text(assistant.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(3.dp))
+                                Text(streamingText, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            } else if (sending) {
+                item(key = "typing-" + assistant.id) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistantChibiAvatar(assistant, 42.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
+                        Text(assistant.name + " готовит ответ…", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    }
+                }
+            }
+
             if (error != null) {
-                item {
+                item(key = "error-" + assistant.id) {
                     Surface(color = Color(0xFF44202F), shape = RoundedCornerShape(12.dp)) {
                         Text(error, modifier = Modifier.padding(12.dp), color = Color(0xFFFFD8E0), fontSize = 12.sp)
                     }
@@ -1014,7 +1140,7 @@ private fun YukiPage(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Напиши ${assistant.name}…", fontSize = 13.sp) },
+                    placeholder = { Text("Напиши " + assistant.name + "…", fontSize = 13.sp) },
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1048,6 +1174,111 @@ private fun YukiPage(
         }
     }
 }
+
+@Composable
+private fun AssistantChibiAvatar(
+    assistant: AssistantProfile,
+    size: Dp,
+    speaking: Boolean,
+    mouthAnimationEnabled: Boolean
+) {
+    val mouthHeight by animateFloatAsState(
+        targetValue = if (mouthAnimationEnabled && speaking) 8f else 2f,
+        animationSpec = tween(durationMillis = 90),
+        label = "assistantMouthHeight"
+    )
+    val mouthWidth by animateFloatAsState(
+        targetValue = if (mouthAnimationEnabled && speaking) 7f else 4f,
+        animationSpec = tween(durationMillis = 90),
+        label = "assistantMouthWidth"
+    )
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        when {
+            assistant.avatarUri != null -> UriAvatar(assistant.avatarUri, size, assistant.avatarColor)
+            assistant.isBuiltIn -> Image(
+                painter = painterResource(R.drawable.yuki_avatar),
+                contentDescription = assistant.name,
+                modifier = Modifier.size(size).clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            else -> Box(
+                Modifier.size(size).clip(CircleShape).background(colorFromHex(assistant.avatarColor)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(assistant.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+            }
+        }
+        if (mouthAnimationEnabled) {
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = size * 0.22f)
+                    .size(mouthWidth.dp, mouthHeight.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF651C46))
+            )
+        }
+        Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
+    }
+}
+
+@Composable
+private fun TypewriterText(
+    text: String,
+    speedMs: Int,
+    animate: Boolean,
+    onMouthState: (Boolean) -> Unit,
+    onFinished: () -> Unit
+) {
+    val totalCodePoints = remember(text) { text.codePointCount(0, text.length) }
+    var visibleCodePoints by remember(text, animate) {
+        mutableStateOf(if (animate) 0 else totalCodePoints)
+    }
+    val latestMouthState by rememberUpdatedState(onMouthState)
+    val latestFinished by rememberUpdatedState(onFinished)
+
+    LaunchedEffect(text, animate, speedMs) {
+        if (!animate || totalCodePoints == 0) {
+            visibleCodePoints = totalCodePoints
+            latestMouthState(false)
+            latestFinished()
+            return@LaunchedEffect
+        }
+
+        visibleCodePoints = 0
+        val safeSpeed = speedMs.coerceIn(10, 70)
+        while (visibleCodePoints < totalCodePoints) {
+            val currentCount = visibleCodePoints
+            val step = if (safeSpeed <= 16) 2 else 1
+            val nextCount = (currentCount + step).coerceAtMost(totalCodePoints)
+            val prefix = codePointPrefix(text, nextCount)
+            val lastCodePoint = text.codePointBefore(prefix.length)
+            val isLetter = Character.isLetterOrDigit(lastCodePoint)
+            latestMouthState(isLetter && currentCount % 3 != 1)
+            visibleCodePoints = nextCount
+            val pause = when (lastCodePoint) {
+                '.'.code, '!'.code, '?'.code, '…'.code -> 150L
+                ','.code, ';'.code, ':'.code -> 85L
+                '\n'.code -> 70L
+                else -> 0L
+            }
+            val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
+            delay((safeSpeed.toLong() * (nextCount - currentCount)) + pause + spaceDelay)
+        }
+        latestMouthState(false)
+        latestFinished()
+    }
+
+    Text(
+        text = codePointPrefix(text, visibleCodePoints),
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontWeight = FontWeight.Medium
+    )
+}
+
+private fun chatMessageKey(index: Int, message: ChatMessage): String =
+    message.createdAt.toString() + "_" + message.role + "_" + index
 
 @Composable
 private fun LibraryPage(
@@ -1137,15 +1368,12 @@ private fun AssistantsPage(
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                 ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (profile.isBuiltIn) {
-                            Image(painterResource(R.drawable.yuki_avatar), contentDescription = profile.name, modifier = Modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                        } else if (profile.avatarUri != null) {
-                            UriAvatar(profile.avatarUri, 52.dp, fallbackColor = profile.avatarColor)
-                        } else {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(colorFromHex(profile.avatarColor)), contentAlignment = Alignment.Center) {
-                                Text(profile.name.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
+                        AssistantChibiAvatar(
+                            assistant = profile,
+                            size = 52.dp,
+                            speaking = false,
+                            mouthAnimationEnabled = profile.mouthAnimationEnabled
+                        )
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(profile.name, fontWeight = FontWeight.Bold)
@@ -1192,6 +1420,8 @@ private fun AssistantEditorDialog(
     var style by remember(initial?.id) { mutableStateOf(initial?.style.orEmpty()) }
     var color by remember(initial?.id) { mutableStateOf(initial?.avatarColor ?: "#8B5CF6") }
     var avatarUri by remember(initial?.id) { mutableStateOf(initial?.avatarUri) }
+    var typingSpeedMs by remember(initial?.id) { mutableStateOf(initial?.typingSpeedMs ?: 22) }
+    var mouthAnimationEnabled by remember(initial?.id) { mutableStateOf(initial?.mouthAnimationEnabled ?: true) }
     var provider by remember(initial?.id) {
         mutableStateOf(initial?.provider?.takeIf { it.isNotBlank() } ?: defaultProvider)
     }
@@ -1210,7 +1440,7 @@ private fun AssistantEditorDialog(
         title = { Text(if (initial == null) "Новый помощник" else "Изменить помощника") },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true)
@@ -1256,6 +1486,20 @@ private fun AssistantEditorDialog(
                     }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text("Цвет аватара HEX") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = mouthAnimationEnabled,
+                        onCheckedChange = { mouthAnimationEnabled = it }
+                    )
+                    Text("Анимация рта во время ответа", fontSize = 12.sp)
+                }
+                Text("Скорость печати · $typingSpeedMs мс на символ", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Slider(
+                    value = typingSpeedMs.toFloat(),
+                    onValueChange = { typingSpeedMs = it.toInt().coerceIn(10, 70) },
+                    valueRange = 10f..70f,
+                    steps = 11
+                )
             }
         },
         confirmButton = {
@@ -1272,7 +1516,9 @@ private fun AssistantEditorDialog(
                                 avatarUri = avatarUri,
                                 provider = provider,
                                 model = model.trim(),
-                                isBuiltIn = initial?.isBuiltIn ?: false
+                                isBuiltIn = initial?.isBuiltIn ?: false,
+                                typingSpeedMs = typingSpeedMs.coerceIn(10, 70),
+                                mouthAnimationEnabled = mouthAnimationEnabled
                             )
                         )
                     }

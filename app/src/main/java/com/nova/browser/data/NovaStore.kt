@@ -13,7 +13,7 @@ class NovaStore(context: Context) {
         return NovaPreferences(
             theme = json.optString("theme", "dark"),
             accentHex = json.optString("accentHex", "#A78BFA"),
-            panelAlpha = json.optDouble("panelAlpha", 0.88).toFloat().coerceIn(0.05f, 1f),
+            panelAlpha = json.optDouble("panelAlpha", 0.72).toFloat().coerceIn(0.05f, 1f),
             cornerRadius = json.optDouble("cornerRadius", 22.0).toFloat().coerceIn(8f, 36f),
             uiScale = json.optDouble("uiScale", 1.0).toFloat().coerceIn(0.85f, 1.15f),
             iconAlpha = json.optDouble("iconAlpha", 1.0).toFloat().coerceIn(0.05f, 1f),
@@ -87,44 +87,121 @@ class NovaStore(context: Context) {
         })
     }
 
-    fun loadChat(): List<ChatMessage> = readArray(KEY_CHAT) { item ->
-        ChatMessage(
-            role = item.optString("role", "assistant"),
-            text = item.optString("text"),
-            createdAt = item.optLong("createdAt", System.currentTimeMillis())
-        )
-    }.filter { it.text.isNotBlank() }
+    /**
+     * Each assistant owns a separate persisted conversation. The old unscoped chat
+     * is migrated to Yuki only so existing conversations are not lost or exposed
+     * to newly-created assistants.
+     */
+    fun loadChat(assistantId: String): List<ChatMessage> {
+        val key = chatKey(assistantId)
+        var source = prefs.getString(key, null)
+        if (source == null && assistantId == "yuki") {
+            source = prefs.getString(KEY_CHAT, null)
+            if (source != null) {
+                prefs.edit().putString(key, source).remove(KEY_CHAT).apply()
+            }
+        }
+        val array = source?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return emptyList()
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val message = runCatching {
+                    ChatMessage(
+                        role = item.optString("role", "assistant"),
+                        text = item.optString("text"),
+                        createdAt = item.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }.getOrNull()
+                if (message != null && message.text.isNotBlank()) add(message)
+            }
+        }
+    }
 
-    fun saveChat(messages: List<ChatMessage>) {
-        writeArray(KEY_CHAT, messages.takeLast(250).map {
+    /** Backward-compatible accessors keep older internal call sites safe. */
+    fun loadChat(): List<ChatMessage> = loadChat("yuki")
+
+    fun saveChat(assistantId: String, messages: List<ChatMessage>) {
+        writeArray(chatKey(assistantId), messages.takeLast(250).map {
             JSONObject().put("role", it.role).put("text", it.text).put("createdAt", it.createdAt)
         })
     }
 
-    fun clearChat() = prefs.edit().remove(KEY_CHAT).apply()
+    fun saveChat(messages: List<ChatMessage>) = saveChat("yuki", messages)
 
-    fun loadAssistants(): List<AssistantProfile> = readArray(KEY_ASSISTANTS) { item ->
-        AssistantProfile(
-            id = item.optString("id"),
-            name = item.optString("name"),
-            personality = item.optString("personality"),
-            style = item.optString("style"),
-            avatarColor = item.optString("avatarColor", "#8B5CF6"),
-            avatarUri = item.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
-            isBuiltIn = false
-        )
-    }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+    fun clearChat(assistantId: String) = prefs.edit().remove(chatKey(assistantId)).apply()
+
+    fun clearChat() = clearChat("yuki")
+
+    fun loadAssistants(
+        defaultProvider: String = "DeepSeek",
+        defaultModel: String = "deepseek-flash"
+    ): List<AssistantProfile> {
+        val loaded = readArray(KEY_ASSISTANTS) { item ->
+            AssistantProfile(
+                id = item.optString("id"),
+                name = item.optString("name"),
+                personality = item.optString("personality"),
+                style = item.optString("style"),
+                avatarColor = item.optString("avatarColor", "#8B5CF6"),
+                avatarUri = item.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
+                provider = item.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
+                model = item.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
+                isBuiltIn = false
+            )
+        }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+        // One-time migration: freeze the old global provider/model as this profile's
+        // initial settings so later changes to defaults do not affect existing assistants.
+        if (loaded.any { it.provider.isNotBlank() && it.model.isNotBlank() }) {
+            saveAssistants(loaded)
+        }
+        return loaded
+    }
 
     fun saveAssistants(assistants: List<AssistantProfile>) {
-        writeArray(KEY_ASSISTANTS, assistants.filterNot { it.isBuiltIn }.map {
-            JSONObject()
-                .put("id", it.id)
-                .put("name", it.name)
-                .put("personality", it.personality)
-                .put("style", it.style)
-                .put("avatarColor", it.avatarColor)
-                .put("avatarUri", it.avatarUri)
-        })
+        writeArray(KEY_ASSISTANTS, assistants.filterNot { it.isBuiltIn }.map(::assistantToJson))
+    }
+
+    fun loadYukiProfile(
+        defaultProvider: String = "DeepSeek",
+        defaultModel: String = "deepseek-flash"
+    ): AssistantProfile {
+        val stored = prefs.getString(KEY_YUKI_PROFILE, null)
+            ?.let(::runCatchingJson)
+        if (stored == null) {
+            return DefaultYuki.copy(provider = defaultProvider, model = defaultModel).also(::saveYukiProfile)
+        }
+        return AssistantProfile(
+            id = "yuki",
+            name = stored.optString("name", DefaultYuki.name),
+            personality = stored.optString("personality", DefaultYuki.personality),
+            style = stored.optString("style", DefaultYuki.style),
+            avatarColor = stored.optString("avatarColor", DefaultYuki.avatarColor),
+            avatarUri = stored.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
+            provider = stored.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
+            model = stored.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
+            isBuiltIn = true
+        )
+    }
+
+    fun saveYukiProfile(profile: AssistantProfile) {
+        prefs.edit().putString(KEY_YUKI_PROFILE, assistantToJson(profile).toString()).apply()
+    }
+
+    private fun assistantToJson(profile: AssistantProfile): JSONObject = JSONObject()
+        .put("id", profile.id)
+        .put("name", profile.name)
+        .put("personality", profile.personality)
+        .put("style", profile.style)
+        .put("avatarColor", profile.avatarColor)
+        .put("avatarUri", profile.avatarUri)
+        .put("provider", profile.provider)
+        .put("model", profile.model)
+
+    private fun chatKey(assistantId: String): String {
+        val safeId = assistantId.trim().ifBlank { "yuki" }
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(safeId.toByteArray(Charsets.UTF_8))
+        return "chat_$encoded"
     }
 
     private fun <T> readArray(key: String, mapper: (JSONObject) -> T): List<T> {
@@ -150,7 +227,8 @@ class NovaStore(context: Context) {
         const val KEY_SETTINGS = "settings"
         const val KEY_HISTORY = "history"
         const val KEY_BOOKMARKS = "bookmarks"
-        const val KEY_CHAT = "chat"
+        const val KEY_CHAT = "chat" // legacy single-chat key, migrated to Yuki
         const val KEY_ASSISTANTS = "assistants"
+        const val KEY_YUKI_PROFILE = "yuki_profile"
     }
 }

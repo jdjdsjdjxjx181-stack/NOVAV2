@@ -171,7 +171,7 @@ fun NovaApp() {
         tabs = tabs.map { if (it.id == id) transform(it) else it }
     }
 
-    fun openNewTab(url: String = BrowserUtils.homeUrl(preferences.searchEngine)) {
+    fun openNewTab(url: String = "about:blank") {
         val tab = BrowserTab(url = url, title = "Новая вкладка")
         tabs = tabs + tab
         activeTabId = tab.id
@@ -196,7 +196,7 @@ fun NovaApp() {
         }
         val remaining = tabs.filterNot { it.id == tabId }
         if (remaining.isEmpty()) {
-            val replacement = BrowserTab(url = BrowserUtils.homeUrl(preferences.searchEngine))
+            val replacement = BrowserTab(url = "about:blank")
             tabs = listOf(replacement)
             activeTabId = replacement.id
         } else {
@@ -490,6 +490,7 @@ private fun BrowserPage(
             IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = "Новая вкладка") }
         }
 
+        if (tab.url != "about:blank") {
         Surface(
             color = Color(0xFF211631).copy(alpha = panelAlpha),
             shape = RoundedCornerShape(cornerRadius.dp),
@@ -524,6 +525,7 @@ private fun BrowserPage(
                     onAddressSubmit(address)
                 }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Перейти", tint = MaterialTheme.colorScheme.primary) }
             }
+        }
         }
 
         Row(
@@ -564,24 +566,72 @@ private fun BrowserPage(
             shape = RoundedCornerShape((cornerRadius + 2).dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF7255A9).copy(alpha = 0.22f))
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { viewContext ->
-                    webViews[tab.id] ?: createWebView(
-                        context = viewContext,
-                        onUrlChanged = onUrlChanged,
-                        onVisitedPage = onPageFinished
-                    ).also { created ->
-                        webViews[tab.id] = created
-                        if (tab.url.isNotBlank()) created.loadUrl(tab.url)
-                    }
-                },
-                update = { webView ->
-                    if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
-                        webView.loadUrl(tab.url)
+            if (tab.url == "about:blank") {
+                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        BrandMark(size = 66.dp)
+                        Text("NOVA", fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                        Text("Что будем искать?", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                        Surface(
+                            color = Color(0xFF211631).copy(alpha = panelAlpha),
+                            shape = RoundedCornerShape(cornerRadius.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                OutlinedTextField(
+                                    value = address,
+                                    onValueChange = { address = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    placeholder = { Text("Поиск или адрес сайта", fontSize = 13.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                                    keyboardActions = KeyboardActions(onGo = {
+                                        keyboard?.hide()
+                                        onAddressSubmit(address)
+                                    }),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent
+                                    )
+                                )
+                                IconButton(onClick = {
+                                    keyboard?.hide()
+                                    onAddressSubmit(address)
+                                }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Перейти", tint = MaterialTheme.colorScheme.primary) }
+                            }
+                        }
                     }
                 }
-            )
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        webViews[tab.id] ?: createWebView(
+                            context = viewContext,
+                            onUrlChanged = onUrlChanged,
+                            onVisitedPage = onPageFinished
+                        ).also { created ->
+                            webViews[tab.id] = created
+                            if (tab.url.isNotBlank() && tab.url != "about:blank") created.loadUrl(tab.url)
+                        }
+                    },
+                    update = { webView ->
+                        if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
+                            webView.loadUrl(tab.url)
+                        }
+                    }
+                )
+            }
         }
     }
 }

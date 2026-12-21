@@ -8,6 +8,7 @@ data class NovaPreferences(
     val panelAlpha: Float = 0.88f,
     val cornerRadius: Float = 22f,
     val uiScale: Float = 1f,
+    val iconAlpha: Float = 1f,
     val wallpaperUri: String? = null,
     val searchEngine: String = "DuckDuckGo",
     val provider: String = "DeepSeek",

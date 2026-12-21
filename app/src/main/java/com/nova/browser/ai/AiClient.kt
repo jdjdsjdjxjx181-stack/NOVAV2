@@ -9,6 +9,62 @@ import java.net.URL
 import java.net.URLEncoder
 
 object AiClient {
+    suspend fun listModels(provider: String, apiKey: String): List<String> = withContext(Dispatchers.IO) {
+        require(apiKey.isNotBlank()) { "Введи API-ключ перед проверкой." }
+        val response = when (provider.lowercase()) {
+            "deepseek" -> requestGet("https://api.deepseek.com/models", apiKey)
+            "groq" -> requestGet("https://api.groq.com/openai/v1/models", apiKey)
+            "google gemini", "gemini" -> requestGet(
+                "https://generativelanguage.googleapis.com/v1beta/models?key=" +
+                    URLEncoder.encode(apiKey, Charsets.UTF_8.name()),
+                null
+            )
+            else -> throw IllegalArgumentException("Неизвестный ИИ-провайдер: $provider")
+        }
+        val names = if (provider.equals("Google Gemini", true) || provider.equals("Gemini", true)) {
+            val models = response.optJSONArray("models") ?: JSONArray()
+            (0 until models.length()).mapNotNull { index ->
+                val item = models.optJSONObject(index) ?: return@mapNotNull null
+                val methods = item.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                val supportsChat = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+                item.optString("name").removePrefix("models/").takeIf { supportsChat && it.isNotBlank() }
+            }
+        } else {
+            val data = response.optJSONArray("data") ?: JSONArray()
+            (0 until data.length()).mapNotNull { index ->
+                data.optJSONObject(index)?.optString("id")?.takeIf { it.isNotBlank() }
+            }
+        }
+        names.distinct().sorted().also {
+            if (it.isEmpty()) throw IllegalStateException("Ключ принят, но провайдер не вернул доступных моделей.")
+        }
+    }
+
+    private fun requestGet(url: String, bearerKey: String?): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 25_000
+            setRequestProperty("Accept", "application/json")
+            bearerKey?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        return try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (status !in 200..299) {
+                val detail = json?.optJSONObject("error")?.optString("message")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "HTTP $status. Проверь API-ключ и доступ к провайдеру."
+                throw IllegalStateException(detail)
+            }
+            json ?: throw IllegalStateException("Провайдер вернул некорректный ответ.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun reply(
         provider: String,
         model: String,

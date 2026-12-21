@@ -76,6 +76,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -634,8 +635,12 @@ private fun BrowserPage(
 ) {
     var address by remember(tab.id) { mutableStateOf(tab.url.takeUnless { it == "about:blank" }.orEmpty()) }
     var tabMenu by remember { mutableStateOf(false) }
+    var loadProgress by remember(tab.id) { mutableStateOf(0) }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(tab.url) { address = tab.url.takeUnless { it == "about:blank" }.orEmpty() }
+    LaunchedEffect(tab.url) {
+        address = tab.url.takeUnless { it == "about:blank" }.orEmpty()
+        if (tab.url == "about:blank" || loadProgress >= 100) loadProgress = 0
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -748,6 +753,7 @@ private fun BrowserPage(
             shape = RoundedCornerShape((cornerRadius + 2).dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
         ) {
+            Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
                 Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                     Column(
@@ -802,7 +808,8 @@ private fun BrowserPage(
                             webViews[tab.id] ?: createWebView(
                                 context = viewContext,
                                 onUrlChanged = { url -> onUrlChanged(tab.id, url) },
-                                onVisitedPage = { url, title -> onPageFinished(tab.id, url, title) }
+                                onVisitedPage = { url, title -> onPageFinished(tab.id, url, title) },
+                                onProgressChanged = { progress -> loadProgress = progress }
                             ).also { created ->
                                 webViews[tab.id] = created
                                 if (tab.url.isNotBlank() && tab.url != "about:blank") created.loadUrl(tab.url)
@@ -816,6 +823,15 @@ private fun BrowserPage(
                     )
                 }
             }
+            if (tab.url != "about:blank" && loadProgress in 1..99) {
+                LinearProgressIndicator(
+                    progress = loadProgress / 100f,
+                    modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.TopCenter),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                )
+            }
+            }
         }
     }
 }
@@ -823,7 +839,8 @@ private fun BrowserPage(
 private fun createWebView(
     context: Context,
     onUrlChanged: (String) -> Unit,
-    onVisitedPage: (String, String) -> Unit
+    onVisitedPage: (String, String) -> Unit,
+    onProgressChanged: (Int) -> Unit
 ): WebView = WebView(context).apply {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
@@ -921,7 +938,11 @@ private fun createWebView(
             onVisitedPage(url, view.title.orEmpty())
         }
     }
-    webChromeClient = WebChromeClient()
+    webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            onProgressChanged(newProgress.coerceIn(0, 100))
+        }
+    }
 }
 
 @Composable

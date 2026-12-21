@@ -678,11 +678,29 @@ private fun createWebView(
                             'form[role="search"]',
                             'form#search_form',
                             'form#sb_form',
-                            'form[action*="/search"]'
+                            'form#tsf',
+                            'form#searchform',
+                            'form[action*="/search"]',
+                            '#searchform',
+                            '#tsf',
+                            '#sb_form'
                         ];
-                        document.querySelectorAll(selectors.join(',')).forEach(function(form) {
-                            form.style.setProperty('display', 'none', 'important');
-                        });
+                        function hideProviderSearch() {
+                            document.querySelectorAll(selectors.join(',')).forEach(function(form) {
+                                form.style.setProperty('display', 'none', 'important');
+                                form.style.setProperty('visibility', 'hidden', 'important');
+                                form.style.setProperty('height', '0', 'important');
+                                form.style.setProperty('margin', '0', 'important');
+                                form.style.setProperty('padding', '0', 'important');
+                            });
+                        }
+                        hideProviderSearch();
+                        if (!window.__novaSearchObserver) {
+                            window.__novaSearchObserver = new MutationObserver(hideProviderSearch);
+                            window.__novaSearchObserver.observe(document.documentElement, {
+                                childList: true, subtree: true
+                            });
+                        }
                     })();
                     """.trimIndent(),
                     null
@@ -774,7 +792,7 @@ private fun YukiPage(
                 val fromUser = message.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        color = (if (fromUser) Color(0xFF553D7C) else Color(0xFF211831)).copy(alpha = panelAlpha),
+                        color = (if (fromUser) Color(0xFF553D7C) else Color(0xFF171020)).copy(alpha = panelAlpha),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.widthIn(max = 320.dp)
                     ) {
@@ -783,9 +801,10 @@ private fun YukiPage(
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 message.text,
-                                fontSize = 14.sp,
-                                lineHeight = 21.sp,
-                                color = if (fromUser) Color(0xFFFFFFFF) else Color(0xFFFBF9FF)
+                                fontSize = 15.sp,
+                                lineHeight = 23.sp,
+                                color = Color(0xFFFFFFFF),
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -1224,7 +1243,7 @@ private fun SettingsPage(
                         }
                     }
                 }
-                SliderLine("Прозрачность интерфейса", preferences.panelAlpha, 0.15f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
+                SliderLine("Прозрачность интерфейса", preferences.panelAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
                 SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
                 SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
                 SliderLine("Прозрачность иконок", preferences.iconAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(iconAlpha = it)) }, display = "${(preferences.iconAlpha * 100).toInt()}%")

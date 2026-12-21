@@ -10,8 +10,8 @@ class AssistantProfilePresentationTest {
     fun yukiHasPerAssistantAnimationDefaults() {
         assertEquals(22, DefaultYuki.typingSpeedMs)
         assertTrue(DefaultYuki.mouthAnimationEnabled)
-        assertEquals(0.5f, DefaultYuki.mouthX)
-        assertEquals(0.4f, DefaultYuki.mouthY)
+        assertEquals(0.53125f, DefaultYuki.mouthX)
+        assertEquals(0.4375f, DefaultYuki.mouthY)
         assertEquals("#F5F1FF", DefaultYuki.replyTextHex)
         assertFalse(DefaultYuki.apiEnabled)
     }

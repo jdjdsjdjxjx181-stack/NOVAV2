@@ -15,6 +15,7 @@ object AiClient {
         val response = when (provider.lowercase()) {
             "deepseek" -> requestGet("https://api.deepseek.com/models", cleanApiKey)
             "groq" -> requestGet("https://api.groq.com/openai/v1/models", cleanApiKey)
+            "openai" -> requestGet("https://api.openai.com/v1/models", cleanApiKey)
             "google gemini", "gemini" -> requestGet(
                 "https://generativelanguage.googleapis.com/v1beta/models",
                 googleApiKey = cleanApiKey
@@ -94,6 +95,14 @@ object AiClient {
                 previousMessages = previousMessages,
                 userMessage = userMessage
             )
+            "openai" -> openAiCompatible(
+                endpoint = "https://api.openai.com/v1/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage
+            )
             "google gemini", "gemini" -> gemini(
                 apiKey = cleanApiKey,
                 model = model,
@@ -134,6 +143,15 @@ object AiClient {
             )
             "groq" -> openAiCompatibleStreaming(
                 endpoint = "https://api.groq.com/openai/v1/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage,
+                onChunk = onChunk
+            )
+            "openai" -> openAiCompatibleStreaming(
+                endpoint = "https://api.openai.com/v1/chat/completions",
                 apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,

@@ -1302,7 +1302,7 @@ private fun AssistantStageCharacter(
             assistant = assistant,
             size = size * 0.78f,
             speaking = speaking,
-            mouthAnimationEnabled = false
+            mouthAnimationEnabled = mouthAnimationEnabled
         )
     }
 }

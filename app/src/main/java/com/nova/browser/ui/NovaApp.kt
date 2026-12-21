@@ -667,38 +667,46 @@ private fun createWebView(
         }
         override fun onPageFinished(view: WebView, url: String) {
             val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
-            val isSearchProvider = host == "google.com" || host.endsWith(".google.com") ||
-                host == "duckduckgo.com" || host.endsWith(".duckduckgo.com") ||
-                host == "bing.com" || host.endsWith(".bing.com")
-            if (isSearchProvider) {
+            val isGoogleSearch = host.matches(Regex("^(www\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?$"))
+            val isDuckSearch = host == "duck.com" || host == "duckduckgo.com" || host.endsWith(".duckduckgo.com")
+            val isBingSearch = host == "bing.com" || host == "www.bing.com"
+            if (isGoogleSearch || isDuckSearch || isBingSearch) {
                 view.evaluateJavascript(
                     """
                     (function() {
                         var selectors = [
                             'form[role="search"]',
-                            'form#search_form',
-                            'form#sb_form',
-                            'form#tsf',
-                            'form#searchform',
-                            'form[action*="/search"]',
-                            '#searchform',
-                            '#tsf',
-                            '#sb_form'
+                            'form#search_form', '#search_form',
+                            'form#sb_form', '#sb_form',
+                            'form#tsf', '#tsf',
+                            'form#searchform', '#searchform',
+                            'form[action*="/search"]'
                         ];
+
+                        function setImportant(element, property, value) {
+                            if (element.style.getPropertyValue(property) !== value ||
+                                element.style.getPropertyPriority(property) !== 'important') {
+                                element.style.setProperty(property, value, 'important');
+                            }
+                        }
+
                         function hideProviderSearch() {
-                            document.querySelectorAll(selectors.join(',')).forEach(function(form) {
-                                form.style.setProperty('display', 'none', 'important');
-                                form.style.setProperty('visibility', 'hidden', 'important');
-                                form.style.setProperty('height', '0', 'important');
-                                form.style.setProperty('margin', '0', 'important');
-                                form.style.setProperty('padding', '0', 'important');
+                            document.querySelectorAll(selectors.join(',')).forEach(function(searchForm) {
+                                setImportant(searchForm, 'display', 'none');
+                                setImportant(searchForm, 'visibility', 'hidden');
+                                setImportant(searchForm, 'height', '0');
+                                setImportant(searchForm, 'min-height', '0');
+                                setImportant(searchForm, 'margin', '0');
+                                setImportant(searchForm, 'padding', '0');
                             });
                         }
+
                         hideProviderSearch();
-                        if (!window.__novaSearchObserver) {
+                        if (!window.__novaSearchObserver && document.documentElement) {
                             window.__novaSearchObserver = new MutationObserver(hideProviderSearch);
                             window.__novaSearchObserver.observe(document.documentElement, {
-                                childList: true, subtree: true
+                                childList: true,
+                                subtree: true
                             });
                         }
                     })();

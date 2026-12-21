@@ -1019,10 +1019,12 @@ private fun YukiPage(
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
-                        val outgoing = input
-                        input = ""
-                        keyboard?.hide()
-                        onSend(outgoing)
+                        if (input.isNotBlank() && !sending) {
+                            val outgoing = input
+                            input = ""
+                            keyboard?.hide()
+                            onSend(outgoing)
+                        }
                     }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
@@ -1033,10 +1035,12 @@ private fun YukiPage(
                 )
                 IconButton(
                     onClick = {
-                        val outgoing = input
-                        input = ""
-                        keyboard?.hide()
-                        onSend(outgoing)
+                        if (input.isNotBlank() && !sending) {
+                            val outgoing = input
+                            input = ""
+                            keyboard?.hide()
+                            onSend(outgoing)
+                        }
                     },
                     enabled = input.isNotBlank() && !sending
                 ) { Icon(Icons.Filled.Send, contentDescription = "Отправить", tint = MaterialTheme.colorScheme.primary) }

@@ -2941,54 +2941,24 @@ private fun BrandMark(size: Dp) {
 private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
-        value = if (uri.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                }
-            }.getOrNull()
-        }
-    }
-    val currentBitmap = bitmap
-    if (currentBitmap != null) {
-        Image(
-            bitmap = currentBitmap,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.42f),
-            contentScale = ContentScale.Crop
-        )
-    } else {
-        Image(
-            painter = painterResource(R.drawable.nova_sakura_bg),
-            contentDescription = "Ночная сакура и японский дом",
-            modifier = Modifier.fillMaxSize().blur(blurRadius).alpha(0.54f),
-            contentScale = ContentScale.Crop
-        )
-    }
-}
-
-@Composable
-private fun UriAvatar(uri: String, size: Dp, fallbackColor: String) {
-    val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                if (!uri.isNullOrBlank()) {
+                    context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                } else {
+                    BitmapFactory.decodeResource(context.resources, R.drawable.nova_sakura_bg)?.asImageBitmap()
                 }
             }.getOrNull()
         }
     }
-    val currentBitmap = bitmap
-    if (currentBitmap != null) {
-        Image(bitmap = currentBitmap, contentDescription = "Аватар помощника", modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    } else {
-        Box(Modifier.size(size).clip(CircleShape).background(colorFromHex(fallbackColor)), contentAlignment = Alignment.Center) {
-            Text("?", color = Color.White, fontWeight = FontWeight.Bold)
-        }
+    bitmap?.let { image ->
+        Image(
+            bitmap = image,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().blur(blurRadius),
+            contentScale = ContentScale.Crop
+        )
     }
 }
-
-private fun colorFromHex(hex: String): Color = runCatching {
-    Color(android.graphics.Color.parseColor(hex))
-}.getOrElse { Color(0xFFA78BFA) }

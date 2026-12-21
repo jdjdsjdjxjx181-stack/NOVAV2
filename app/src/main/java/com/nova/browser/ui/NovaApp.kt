@@ -2286,6 +2286,7 @@ private fun SettingsPage(
     val suggestedModels = when (preferences.provider) {
         "DeepSeek" -> "deepseek-flash"
         "Groq" -> "openai/gpt-oss-120b"
+        "OpenAI" -> "gpt-4o-mini"
         else -> "gemini-3.8-flash"
     }
 
@@ -2324,6 +2325,7 @@ private fun SettingsPage(
                                 onPreferencesChange(preferences.copy(provider = provider, model = when (provider) {
                                     "DeepSeek" -> "deepseek-flash"
                                     "Groq" -> "openai/gpt-oss-120b"
+                                    "OpenAI" -> "gpt-4o-mini"
                                     else -> "gemini-3.8-flash"
                                 }))
                             },

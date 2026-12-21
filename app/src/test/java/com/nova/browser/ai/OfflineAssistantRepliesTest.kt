@@ -33,6 +33,12 @@ class OfflineAssistantRepliesTest {
     }
 
     @Test
+    fun wordStartingWithPokaIsNotMistakenForGoodbye() {
+        val reply = OfflineAssistantReplies.reply(DefaultYuki, "Покажи список возможностей")
+        assertTrue(reply.contains("без API", ignoreCase = true))
+    }
+
+    @Test
     fun thanksGetsALocalReply() {
         val reply = OfflineAssistantReplies.reply(DefaultYuki, "Спасибо большое!")
         assertTrue(reply.contains("Пожалуйста") || reply.contains("Не за что"))

@@ -16,6 +16,10 @@ object AiClient {
             "deepseek" -> requestGet("https://api.deepseek.com/models", cleanApiKey)
             "groq" -> requestGet("https://api.groq.com/openai/v1/models", cleanApiKey)
             "openai" -> requestGet("https://api.openai.com/v1/models", cleanApiKey)
+            "claude", "anthropic" -> requestGet(
+                "https://api.anthropic.com/v1/models?limit=100",
+                anthropicApiKey = cleanApiKey
+            )
             "google gemini", "gemini" -> requestGet(
                 "https://generativelanguage.googleapis.com/v1beta/models",
                 googleApiKey = cleanApiKey
@@ -41,7 +45,12 @@ object AiClient {
         }
     }
 
-    private fun requestGet(url: String, bearerKey: String? = null, googleApiKey: String? = null): JSONObject {
+    private fun requestGet(
+        url: String,
+        bearerKey: String? = null,
+        googleApiKey: String? = null,
+        anthropicApiKey: String? = null
+    ): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -49,6 +58,10 @@ object AiClient {
             setRequestProperty("Accept", "application/json")
             bearerKey?.let { setRequestProperty("Authorization", "Bearer $it") }
             googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
+            anthropicApiKey?.let {
+                setRequestProperty("x-api-key", it)
+                setRequestProperty("anthropic-version", "2023-06-01")
+            }
         }
         return try {
             val status = connection.responseCode
@@ -97,6 +110,13 @@ object AiClient {
             )
             "openai" -> openAiCompatible(
                 endpoint = "https://api.openai.com/v1/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage
+            )
+            "claude", "anthropic" -> anthropic(
                 apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,
@@ -152,6 +172,14 @@ object AiClient {
             )
             "openai" -> openAiCompatibleStreaming(
                 endpoint = "https://api.openai.com/v1/chat/completions",
+                apiKey = cleanApiKey,
+                model = model,
+                systemPrompt = systemPrompt,
+                previousMessages = previousMessages,
+                userMessage = userMessage,
+                onChunk = onChunk
+            )
+            "claude", "anthropic" -> anthropicStreaming(
                 apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,
@@ -259,6 +287,7 @@ object AiClient {
         apiKey: String?,
         body: JSONObject,
         googleApiKey: String? = null,
+        anthropicApiKey: String? = null,
         onEvent: (JSONObject) -> Unit
     ) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -271,6 +300,10 @@ object AiClient {
             setRequestProperty("Cache-Control", "no-cache")
             apiKey?.let { setRequestProperty("Authorization", "Bearer $it") }
             googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
+            anthropicApiKey?.let {
+                setRequestProperty("x-api-key", it)
+                setRequestProperty("anthropic-version", "2023-06-01")
+            }
         }
         try {
             connection.outputStream.use { stream ->
@@ -334,6 +367,80 @@ object AiClient {
             ?: throw IllegalStateException("Провайдер вернул пустой ответ.")
     }
 
+    private fun anthropic(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        previousMessages: List<Pair<String, String>>,
+        userMessage: String
+    ): String {
+        val messages = JSONArray()
+        previousMessages.takeLast(16).forEach { (role, text) ->
+            messages.put(
+                JSONObject()
+                    .put("role", if (role == "assistant") "assistant" else "user")
+                    .put("content", text)
+            )
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userMessage))
+        val response = request(
+            url = "https://api.anthropic.com/v1/messages",
+            apiKeyHeader = null,
+            body = JSONObject()
+                .put("model", model)
+                .put("max_tokens", 2048)
+                .put("system", systemPrompt)
+                .put("messages", messages),
+            anthropicApiKey = apiKey
+        )
+        val content = response.optJSONArray("content") ?: JSONArray()
+        return (0 until content.length()).mapNotNull { index ->
+            content.optJSONObject(index)?.takeIf { it.optString("type") == "text" }?.optString("text")
+        }.joinToString("").ifBlank {
+            response.optJSONObject("error")?.optString("message")
+                ?.takeIf { it.isNotBlank() }?.let { throw IllegalStateException(it) }
+                ?: throw IllegalStateException("Claude вернул пустой ответ.")
+        }
+    }
+
+    private fun anthropicStreaming(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        previousMessages: List<Pair<String, String>>,
+        userMessage: String,
+        onChunk: (String) -> Unit
+    ): String {
+        val messages = JSONArray()
+        previousMessages.takeLast(16).forEach { (role, text) ->
+            messages.put(
+                JSONObject()
+                    .put("role", if (role == "assistant") "assistant" else "user")
+                    .put("content", text)
+            )
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userMessage))
+        val output = StringBuilder()
+        streamRequest(
+            url = "https://api.anthropic.com/v1/messages",
+            apiKey = null,
+            body = JSONObject()
+                .put("model", model)
+                .put("max_tokens", 2048)
+                .put("system", systemPrompt)
+                .put("messages", messages)
+                .put("stream", true),
+            anthropicApiKey = apiKey
+        ) { event ->
+            val delta = event.optJSONObject("delta")?.optString("text").orEmpty()
+            if (event.optString("type") == "content_block_delta" && delta.isNotEmpty()) {
+                output.append(delta)
+                onChunk(delta)
+            }
+        }
+        return output.toString().ifBlank { throw IllegalStateException("Claude не прислал потоковый ответ.") }
+    }
+
     private fun gemini(
         apiKey: String,
         model: String,
@@ -375,7 +482,13 @@ object AiClient {
             ?: throw IllegalStateException("Gemini вернул пустой ответ. Проверь модель и API-ключ.")
     }
 
-    private fun request(url: String, apiKeyHeader: String?, body: JSONObject, googleApiKey: String? = null): JSONObject {
+    private fun request(
+        url: String,
+        apiKeyHeader: String?,
+        body: JSONObject,
+        googleApiKey: String? = null,
+        anthropicApiKey: String? = null
+    ): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
@@ -385,6 +498,10 @@ object AiClient {
             setRequestProperty("Accept", "application/json")
             apiKeyHeader?.let { setRequestProperty("Authorization", "Bearer $it") }
             googleApiKey?.let { setRequestProperty("x-goog-api-key", it) }
+            anthropicApiKey?.let {
+                setRequestProperty("x-api-key", it)
+                setRequestProperty("anthropic-version", "2023-06-01")
+            }
         }
         return try {
             connection.outputStream.use { stream ->

@@ -851,11 +851,14 @@ private fun YukiPage(
     onClear: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    var input by remember { mutableStateOf("") }
+    // Draft text and scroll position belong to this assistant, not to the shared chat screen.
+    var input by remember(assistant.id) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
-    val chatListState = rememberLazyListState()
+    val chatListState = remember(assistant.id) {
+        androidx.compose.foundation.lazy.LazyListState()
+    }
 
-    LaunchedEffect(messages.size, sending, error) {
+    LaunchedEffect(assistant.id, messages.size, sending, error) {
         val itemCount = messages.size +
             (if (messages.isEmpty()) 1 else 0) +
             (if (sending) 1 else 0) +

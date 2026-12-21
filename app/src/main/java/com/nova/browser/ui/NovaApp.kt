@@ -321,9 +321,12 @@ fun NovaApp() {
                         if (streamed.isNotEmpty()) {
                             streamingAssistantTexts[assistantId] = streamed.toString()
                         }
+                        streamed.toString()
                     } catch (streamError: Exception) {
-                        if (streamed.isNotEmpty()) streamed.toString()
-                        else AiClient.reply(
+                        if (streamed.isNotEmpty()) {
+                            streamingAssistantTexts[assistantId] = streamed.toString()
+                            streamed.toString()
+                        } else AiClient.reply(
                             provider = provider,
                             model = model,
                             apiKey = apiKey,

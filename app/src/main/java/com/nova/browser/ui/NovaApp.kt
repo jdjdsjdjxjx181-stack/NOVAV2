@@ -763,10 +763,11 @@ fun NovaApp() {
 private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
     NavigationBar(
         modifier = Modifier
+            .padding(horizontal = 10.dp, vertical = 7.dp)
             .animateContentSize(animationSpec = tween(180))
-            .clip(RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp))
-            .border(1.dp, Color(0x55C6B4FF), RoundedCornerShape(topStart = 23.dp, topEnd = 23.dp)),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.96f).coerceIn(0.28f, 0.78f)),
+            .clip(RoundedCornerShape(24.dp))
+            .border(1.dp, Color(0x66C6B4FF), RoundedCornerShape(24.dp)),
+        containerColor = Color(0xC8171238).copy(alpha = (panelAlpha + 0.22f).coerceIn(0.58f, 0.88f)),
         tonalElevation = 0.dp
     ) {
         val items = listOf(
@@ -2932,7 +2933,7 @@ private fun BrandMark(size: Dp) {
         ),
         contentAlignment = Alignment.Center
     ) {
-        Text("N", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.56f).sp)
+        Text("✦", color = Color(0xFFF0E8FF), fontWeight = FontWeight.Black, fontSize = (size.value * 0.64f).sp)
     }
 }
 

@@ -53,6 +53,22 @@ class OfflineAssistantRepliesTest {
     }
 
     @Test
+    fun quickLocalPhrasesAreAvailableWithoutCallingAnApi() {
+        val yukiPhrase = OfflineAssistantReplies.quickPhrase(DefaultYuki)
+        val customPhrase = OfflineAssistantReplies.quickPhrase(
+            AssistantProfile(
+                id = "helper-4",
+                name = "Астра",
+                personality = "Спокойная",
+                style = "Дружелюбный"
+            )
+        )
+        assertTrue(yukiPhrase.isNotBlank())
+        assertTrue(customPhrase.isNotBlank())
+        assertTrue(!customPhrase.contains("Хмпф"))
+    }
+
+    @Test
     fun customAssistantGetsIndependentOfflinePhrases() {
         val assistant = AssistantProfile(
             id = "helper-3",

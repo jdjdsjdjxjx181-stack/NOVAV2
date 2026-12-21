@@ -417,10 +417,10 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, onSelect: (No
                 onClick = { onSelect(target) },
                 icon = {
                     when (target) {
-                        NovaPage.Browser -> Icon(painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
-                        NovaPage.Yuki -> Icon(painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
-                        NovaPage.Library -> Icon(painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
-                        NovaPage.Settings -> Icon(painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Yuki -> Icon(painter = painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
                         else -> Icon(icon, contentDescription = label, modifier = Modifier.alpha(iconAlpha))
                     }
                 },

@@ -516,6 +516,7 @@ fun NovaApp() {
                             onQuickLink = ::navigate,
                             onOpenTetris = { page = NovaPage.Tetris },
                             onOpenAssistant = { page = NovaPage.Yuki },
+                            onOpenLibrary = { page = NovaPage.Library },
                             onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                             onPageFinished = { tabId, url, title ->
                                 updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
@@ -818,6 +819,7 @@ private fun BrowserPage(
     onQuickLink: (String) -> Unit,
     onOpenTetris: () -> Unit,
     onOpenAssistant: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
@@ -1046,14 +1048,14 @@ private fun BrowserPage(
                         listOf(
                             "Чат" to Icons.Filled.SmartToy,
                             "Тетрис" to Icons.Filled.SportsEsports,
-                            "Закладки" to Icons.Filled.Bookmark
+                            "Библиотека" to Icons.Filled.Bookmark
                         ).forEachIndexed { index, item ->
                             Surface(
                                 Modifier.weight(1f).clickable {
                                     when (index) {
                                         0 -> onOpenAssistant()
                                         1 -> onOpenTetris()
-                                        else -> onQuickLink("about:blank")
+                                        else -> onOpenLibrary()
                                     }
                                 },
                                 color = Color(0xA91A1640),
@@ -2401,7 +2403,7 @@ private fun AssistantEditorDialog(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("DeepSeek", "Groq", "Google Gemini").forEach { option ->
+                    listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI").forEach { option ->
                         FilterChip(
                             selected = provider == option,
                             onClick = {

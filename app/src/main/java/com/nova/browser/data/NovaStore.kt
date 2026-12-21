@@ -197,12 +197,7 @@ class NovaStore(context: Context) {
         .put("provider", profile.provider)
         .put("model", profile.model)
 
-    private fun chatKey(assistantId: String): String {
-        val safeId = assistantId.trim().ifBlank { "yuki" }
-        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(safeId.toByteArray(Charsets.UTF_8))
-        return "chat_$encoded"
-    }
+    private fun chatKey(assistantId: String): String = assistantChatStorageKey(assistantId)
 
     private fun <T> readArray(key: String, mapper: (JSONObject) -> T): List<T> {
         val source = prefs.getString(key, null) ?: return emptyList()

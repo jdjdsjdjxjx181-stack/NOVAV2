@@ -503,6 +503,9 @@ fun NovaApp() {
                             tab = activeTab,
                             tabs = tabs,
                             searchEngine = preferences.searchEngine,
+                            assistantName = activeAssistant.name,
+                            providerName = activeProvider,
+                            apiConnected = activeAssistant.apiEnabled,
                             panelAlpha = preferences.panelAlpha,
                             cornerRadius = preferences.cornerRadius,
                             onAddressSubmit = ::navigate,
@@ -512,6 +515,7 @@ fun NovaApp() {
                             onBookmark = ::addCurrentBookmark,
                             onQuickLink = ::navigate,
                             onOpenTetris = { page = NovaPage.Tetris },
+                            onOpenAssistant = { page = NovaPage.Yuki },
                             onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                             onPageFinished = { tabId, url, title ->
                                 updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
@@ -801,6 +805,9 @@ private fun BrowserPage(
     tab: BrowserTab,
     tabs: List<BrowserTab>,
     searchEngine: String,
+    assistantName: String,
+    providerName: String,
+    apiConnected: Boolean,
     panelAlpha: Float,
     cornerRadius: Float,
     onAddressSubmit: (String) -> Unit,
@@ -810,6 +817,7 @@ private fun BrowserPage(
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
     onOpenTetris: () -> Unit,
+    onOpenAssistant: () -> Unit,
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
@@ -940,48 +948,154 @@ private fun BrowserPage(
         ) {
             Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
-                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(25.dp))
                     ) {
-                        BrandMark(size = 66.dp)
-                        Text("NOVA", fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
-                        Text("Что будем искать?", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-                            shape = RoundedCornerShape(cornerRadius.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                                OutlinedTextField(
-                                    value = address,
-                                    onValueChange = { address = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    placeholder = { Text("Поиск или адрес сайта", fontSize = 13.sp) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                                    keyboardActions = KeyboardActions(onGo = {
-                                        keyboard?.hide()
-                                        onAddressSubmit(address)
-                                    }),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = Color.Transparent,
-                                        unfocusedBorderColor = Color.Transparent,
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent
-                                    )
+                        Image(
+                            painter = painterResource(R.drawable.yuki_avatar),
+                            contentDescription = "Юки — помощник NOVA",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x12080618), Color(0x28100B28), Color(0xE90A071B))
                                 )
-                                IconButton(onClick = {
+                            )
+                        )
+                        Column(
+                            Modifier.align(Alignment.BottomStart).padding(17.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                "Привет!",
+                                fontSize = 31.sp,
+                                fontFamily = FontFamily.Cursive,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                "Чем займёмся?",
+                                fontSize = 18.sp,
+                                fontFamily = FontFamily.Cursive,
+                                fontStyle = FontStyle.Italic,
+                                color = Color(0xFFE2D5FF)
+                            )
+                        }
+                        Surface(
+                            Modifier.align(Alignment.TopEnd).padding(12.dp),
+                            color = Color(0x9E21164A),
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                "✦ NOVA",
+                                Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Surface(
+                        color = Color(0xBB171137),
+                        shape = RoundedCornerShape(21.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99B79AFF))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Language, contentDescription = null, tint = Color(0xFFCAB6FF))
+                            OutlinedTextField(
+                                value = address,
+                                onValueChange = { address = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                placeholder = { Text("Поиск или URL...", fontSize = 14.sp, color = Color(0xFFC5B9EA)) },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = {
                                     keyboard?.hide()
                                     onAddressSubmit(address)
-                                }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Перейти", tint = MaterialTheme.colorScheme.primary) }
+                                }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    cursorColor = Color(0xFFC2A5FF)
+                                )
+                            )
+                            IconButton(onClick = {
+                                keyboard?.hide()
+                                onAddressSubmit(address)
+                            }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Перейти", tint = Color(0xFFD8C5FF)) }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "Чат" to Icons.Filled.SmartToy,
+                            "Тетрис" to Icons.Filled.SportsEsports,
+                            "Закладки" to Icons.Filled.Bookmark
+                        ).forEachIndexed { index, item ->
+                            Surface(
+                                Modifier.weight(1f).clickable {
+                                    when (index) {
+                                        0 -> onOpenAssistant()
+                                        1 -> onOpenTetris()
+                                        else -> onQuickLink("about:blank")
+                                    }
+                                },
+                                color = Color(0xA91A1640),
+                                shape = RoundedCornerShape(17.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
+                            ) {
+                                Column(
+                                    Modifier.padding(vertical = 11.dp, horizontal = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(item.second, contentDescription = null, tint = Color(0xFFC4A9FF), modifier = Modifier.size(21.dp))
+                                    Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                }
                             }
+                        }
+                    }
+                    Surface(
+                        Modifier.fillMaxWidth().clickable(onClick = onOpenAssistant),
+                        color = Color(0xB41A1239),
+                        shape = RoundedCornerShape(19.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99AC8CFF))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.yuki_chibi),
+                                contentDescription = null,
+                                modifier = Modifier.size(46.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(assistantName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    (if (apiConnected) "Онлайн" else "Оффлайн") + " • $providerName",
+                                    color = Color(0xFFD0C3F2),
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text("Открыть чат  →", color = Color(0xFFD7C4FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -802,7 +802,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                         else -> Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha))
                     }
                 },
-                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
                 )
@@ -1135,7 +1135,7 @@ private fun BrowserPage(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(item.second, color = Color(0xFFD7C6FF), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                        Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1)
+                                        Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -1406,7 +1406,7 @@ private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
-            Text(label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

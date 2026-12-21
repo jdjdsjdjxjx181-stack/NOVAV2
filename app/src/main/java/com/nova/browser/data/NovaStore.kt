@@ -182,17 +182,29 @@ class NovaStore(context: Context) {
         if (stored == null) {
             return DefaultYuki.copy(provider = defaultProvider, model = defaultModel).also(::saveYukiProfile)
         }
-        return AssistantProfile(
+        val legacyPersonality = "Язвительная, остроумная и немного высокомерная, но без злобы. Любит короткие точные ответы, иногда подшучивает, не унижает собеседника и всегда старается быть полезной."
+        val legacyStyle = "Разговорный русский язык, лёгкий сарказм, ясные объяснения и дружелюбный тон."
+        val profile = AssistantProfile(
             id = "yuki",
             name = stored.optString("name", DefaultYuki.name),
-            personality = stored.optString("personality", DefaultYuki.personality),
-            style = stored.optString("style", DefaultYuki.style),
+            personality = stored.optString("personality", DefaultYuki.personality).let {
+                if (it == legacyPersonality) DefaultYuki.personality else it
+            },
+            style = stored.optString("style", DefaultYuki.style).let {
+                if (it == legacyStyle) DefaultYuki.style else it
+            },
             avatarColor = stored.optString("avatarColor", DefaultYuki.avatarColor),
             avatarUri = stored.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
             provider = stored.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
             model = stored.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
             isBuiltIn = true
         )
+        // Upgrade only the shipped legacy defaults. Preserve any custom Yuki persona.
+        if (profile.personality != stored.optString("personality") ||
+            profile.style != stored.optString("style")) {
+            saveYukiProfile(profile)
+        }
+        return profile
     }
 
     fun saveYukiProfile(profile: AssistantProfile) {

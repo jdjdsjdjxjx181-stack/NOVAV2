@@ -2120,49 +2120,146 @@ private fun AssistantConnectionDialog(
     onOpenKeys: () -> Unit,
     onSave: (AssistantProfile) -> Unit
 ) {
-    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI")
+    val providers = listOf("DeepSeek", "OpenAI", "Google Gemini", "Groq")
+    val scope = rememberCoroutineScope()
     fun suggestedModel(providerName: String): String = when (providerName) {
         "DeepSeek" -> "deepseek-flash"
-        "Groq" -> "openai/gpt-oss-120b"
         "OpenAI" -> "gpt-4o-mini"
+        "Groq" -> "openai/gpt-oss-120b"
         else -> "gemini-3.8-flash"
     }
+
     var provider by remember(profile.id, profile.provider) {
         mutableStateOf(profile.provider.ifBlank { defaultProvider })
     }
     var model by remember(profile.id, profile.provider, profile.model) {
         mutableStateOf(profile.model.ifBlank { defaultModel })
     }
-    val hasKey = !secrets.read(provider).isNullOrBlank()
+    var apiKeyDraft by remember(profile.id) {
+        mutableStateOf(secrets.read(profile.provider.ifBlank { defaultProvider }, profile.id).orEmpty())
+    }
+    var keySaved by remember(profile.id, profile.provider) {
+        mutableStateOf(secrets.has(profile.provider.ifBlank { defaultProvider }, profile.id))
+    }
+    var checking by remember(profile.id) { mutableStateOf(false) }
+    var keyStatus by remember(profile.id) { mutableStateOf("") }
+    var availableModels by remember(profile.id) { mutableStateOf(emptyList<String>()) }
+
     val connectionChanged = provider != profile.provider || model.trim() != profile.model
+
+    fun validateAndSaveKey() {
+        val candidate = apiKeyDraft.trim().ifBlank { secrets.read(provider, profile.id).orEmpty() }
+        if (candidate.isBlank()) {
+            keyStatus = "Сначала добавь API-ключ для этого помощника."
+            keySaved = false
+            return
+        }
+        checking = true
+        keyStatus = "Проверяю ключ и получаю модели…"
+        scope.launch {
+            try {
+                val models = AiClient.listModels(provider, candidate)
+                if (apiKeyDraft.isNotBlank()) {
+                    secrets.save(provider, profile.id, candidate)
+                    apiKeyDraft = ""
+                }
+                keySaved = true
+                availableModels = models
+                if (model !in models) model = models.first()
+                keyStatus = "Ключ действителен и сохранён для «${profile.name}». Найдено моделей: ${models.size}."
+            } catch (error: Exception) {
+                keyStatus = error.message ?: "Не удалось проверить ключ. Проверь его и подключение."
+            } finally {
+                checking = false
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Подключение ИИ · " + profile.name) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(max = 535.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Провайдер и модель сохраняются отдельно для этого помощника. История чата, характер, аватар и анимации не меняются.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.secondary
+                    "Провайдер, модель и API-ключ сохраняются отдельно для этого помощника. Ключ шифруется Android Keystore и не используется другими агентами.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    lineHeight = 17.sp
                 )
-                Text("Провайдер", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    color = Color(0xB522194B),
+                    shape = RoundedCornerShape(17.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99B79AFF))
                 ) {
-                    providers.forEach { option ->
-                        FilterChip(
-                            selected = provider == option,
-                            onClick = {
-                                provider = option
-                                model = suggestedModel(option)
-                            },
-                            label = { Text(option, fontSize = 10.sp) }
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = Color(0xFFCAB6FF), modifier = Modifier.size(25.dp))
+                        Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Текущий провайдер", fontSize = 10.sp, color = Color(0xFFD4C8F6))
+                            Text(provider, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (keySaved) "Ключ сохранён • проверка доступна" else "Ключ не добавлен • офлайн",
+                                fontSize = 10.sp,
+                                color = if (keySaved) Color(0xFF9DEBC0) else Color(0xFFD4C8F6)
+                            )
+                        }
+                        if (provider == profile.provider) Icon(Icons.Filled.Check, contentDescription = "Активный провайдер", tint = Color(0xFFBFA6FF))
+                    }
+                }
+                Text("Доступные провайдеры", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                providers.forEach { option ->
+                    val selected = provider == option
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            provider = option
+                            model = suggestedModel(option)
+                            apiKeyDraft = secrets.read(option, profile.id).orEmpty()
+                            keySaved = secrets.has(option, profile.id)
+                            availableModels = emptyList()
+                            keyStatus = ""
+                        },
+                        color = if (selected) Color(0xB43A2A78) else Color(0x751A153A),
+                        shape = RoundedCornerShape(15.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.4.dp else 1.dp,
+                            if (selected) Color(0xFFD4BEFF) else Color(0x668D79C8)
                         )
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                when (option) {
+                                    "Google Gemini" -> Icons.Filled.Language
+                                    "OpenAI" -> Icons.Filled.Tune
+                                    "Groq" -> Icons.Filled.SportsEsports
+                                    else -> Icons.Filled.SmartToy
+                                },
+                                contentDescription = null,
+                                tint = if (selected) Color(0xFFE6D9FF) else Color(0xFFB7A7E8),
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(option, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(
+                                    when (option) {
+                                        "DeepSeek" -> "Быстрые модели для диалога"
+                                        "OpenAI" -> "GPT · универсальные модели"
+                                        "Google Gemini" -> "Модели Google"
+                                        else -> "Скорость и большой выбор моделей"
+                                    },
+                                    fontSize = 10.sp,
+                                    color = Color(0xFFD0C5EE)
+                                )
+                            }
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFFD3BFFF))
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -2172,19 +2269,65 @@ private fun AssistantConnectionDialog(
                     label = { Text("Модель") },
                     singleLine = true
                 )
-                Text(
-                    if (hasKey) {
-                        "Ключ выбранного провайдера сохранён. При включении API NOVA дополнительно проверит его и получит доступные модели."
-                    } else {
-                        "Ключ выбранного провайдера не найден. Добавь его через кнопку «API-ключи» ниже."
+                if (availableModels.isNotEmpty()) {
+                    Text("Модели, доступные по этому ключу", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                    availableModels.take(18).chunked(2).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            group.forEach { modelName ->
+                                FilterChip(
+                                    selected = model == modelName,
+                                    onClick = { model = modelName },
+                                    label = { Text(modelName, fontSize = 9.sp, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("API-ключ $provider") },
+                    placeholder = {
+                        Text(if (keySaved) "Ключ уже сохранён — оставь поле пустым или введи новый" else "Вставь ключ для этого помощника")
                     },
-                    fontSize = 11.sp,
-                    color = if (hasKey) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = ::validateAndSaveKey,
+                        enabled = !checking && (apiKeyDraft.isNotBlank() || keySaved),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8055E9))
+                    ) {
+                        Text(if (checking) "Проверка…" else if (keySaved && apiKeyDraft.isBlank()) "Проверить ключ" else "Проверить и сохранить")
+                    }
+                    TextButton(
+                        onClick = {
+                            secrets.delete(provider, profile.id)
+                            apiKeyDraft = ""
+                            keySaved = false
+                            availableModels = emptyList()
+                            keyStatus = "Ключ удалён только у этого помощника."
+                        },
+                        enabled = keySaved
+                    ) { Text("Удалить") }
+                }
+                if (keyStatus.isNotBlank()) {
+                    Text(
+                        keyStatus,
+                        fontSize = 11.sp,
+                        color = if (keySaved && keyStatus.startsWith("Ключ действителен")) Color(0xFF9DEBC0) else MaterialTheme.colorScheme.secondary,
+                        lineHeight = 16.sp
+                    )
+                }
                 Text(
-                    "После сохранения вернись в чат и включи переключатель «API». Если ключ неверный или недоступен, помощник останется в офлайн-режиме, а NOVA покажет ошибку.",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.secondary
+                    "После сохранения включи API в чате. Если проверка не пройдёт, помощник останется в офлайн-режиме, а история диалога сохранится.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    lineHeight = 16.sp
                 )
             }
         },
@@ -2204,8 +2347,8 @@ private fun AssistantConnectionDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onOpenKeys) { Text("API-ключи") }
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                TextButton(onClick = onOpenKeys) { Text("Настройки") }
+                TextButton(onClick = onDismiss) { Text("Закрыть") }
             }
         }
     )

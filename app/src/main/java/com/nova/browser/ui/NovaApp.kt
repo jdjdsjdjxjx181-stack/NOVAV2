@@ -666,6 +666,28 @@ private fun createWebView(
             onUrlChanged(url)
         }
         override fun onPageFinished(view: WebView, url: String) {
+            val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
+            val isSearchProvider = host == "google.com" || host.endsWith(".google.com") ||
+                host == "duckduckgo.com" || host.endsWith(".duckduckgo.com") ||
+                host == "bing.com" || host.endsWith(".bing.com")
+            if (isSearchProvider) {
+                view.evaluateJavascript(
+                    """
+                    (function() {
+                        var selectors = [
+                            'form[role="search"]',
+                            'form#search_form',
+                            'form#sb_form',
+                            'form[action*="/search"]'
+                        ];
+                        document.querySelectorAll(selectors.join(',')).forEach(function(form) {
+                            form.style.setProperty('display', 'none', 'important');
+                        });
+                    })();
+                    """.trimIndent(),
+                    null
+                )
+            }
             onVisitedPage(url, view.title.orEmpty())
         }
     }

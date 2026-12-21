@@ -179,6 +179,11 @@ fun NovaApp() {
     }
 
     fun navigate(url: String) {
+        if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
+            updateTab(activeTabId) { it.copy(url = "about:blank", title = "Новая вкладка") }
+            page = NovaPage.Browser
+            return
+        }
         val resolved = BrowserUtils.resolveAddress(url, preferences.searchEngine)
         updateTab(activeTabId) { it.copy(url = resolved, title = "Загрузка…") }
         page = NovaPage.Browser
@@ -283,7 +288,7 @@ fun NovaApp() {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, onSelect = { page = it })
+                NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha, onSelect = { page = it })
             }
         ) { innerPadding ->
             Box(
@@ -320,13 +325,14 @@ fun NovaApp() {
                             webViews = webViews,
                             onBack = {
                                 val view = webViews[activeTabId]
-                                if (view?.canGoBack() == true) view.goBack() else navigate(BrowserUtils.homeUrl(preferences.searchEngine))
+                                if (view?.canGoBack() == true) view.goBack() else navigate("about:blank")
                             },
-                            onHome = { navigate(BrowserUtils.homeUrl(preferences.searchEngine)) },
+                            onHome = { navigate("about:blank") },
                             onReload = { webViews[activeTabId]?.reload() }
                         )
                         NovaPage.Yuki -> YukiPage(
                             assistant = activeAssistant,
+                            panelAlpha = preferences.panelAlpha,
                             messages = chat,
                             provider = preferences.provider,
                             sending = sending,
@@ -402,8 +408,8 @@ fun NovaApp() {
 }
 
 @Composable
-private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, onSelect: (NovaPage) -> Unit) {
-    NavigationBar(containerColor = Color(0xFF100B19).copy(alpha = 0.96f), tonalElevation = 0.dp) {
+private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
+    NavigationBar(containerColor = Color(0xFF100B19).copy(alpha = panelAlpha), tonalElevation = 0.dp) {
         val items = listOf(
             Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
             Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
@@ -417,11 +423,12 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, onSelect: (No
                 onClick = { onSelect(target) },
                 icon = {
                     when (target) {
-                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Yuki -> Icon(painter = painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.alpha(iconAlpha), tint = Color.Unspecified)
-                        else -> Icon(icon, contentDescription = label, modifier = Modifier.alpha(iconAlpha))
+                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Yuki -> Icon(painter = painterResource(R.drawable.nav_assistant_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        NovaPage.Assistants -> Icon(painter = painterResource(R.drawable.nav_assistants_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
+                        else -> Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha))
                     }
                 },
                 label = { Text(label, fontSize = 10.sp, maxLines = 1) }
@@ -533,10 +540,10 @@ private fun BrowserPage(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ToolButton("Назад", Icons.Filled.ArrowBack, onBack)
-            ToolButton("Домой", Icons.Filled.Home, onHome)
-            ToolButton("Обновить", Icons.Filled.Refresh, onReload)
-            ToolButton("Закладка", Icons.Filled.Bookmark, onBookmark)
+            ToolButton("Назад", Icons.Filled.ArrowBack, onBack, panelAlpha)
+            ToolButton("Домой", Icons.Filled.Home, onHome, panelAlpha)
+            ToolButton("Обновить", Icons.Filled.Refresh, onReload, panelAlpha)
+            ToolButton("Закладка", Icons.Filled.Bookmark, onBookmark, panelAlpha)
             Spacer(Modifier.weight(1f))
             Text("${tabs.size} вклад.", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         }
@@ -562,7 +569,7 @@ private fun BrowserPage(
 
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            color = Color(0xFF100C18).copy(alpha = 0.94f),
+            color = Color(0xFF100C18).copy(alpha = panelAlpha),
             shape = RoundedCornerShape((cornerRadius + 2).dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF7255A9).copy(alpha = 0.22f))
         ) {
@@ -666,9 +673,9 @@ private fun createWebView(
 }
 
 @Composable
-private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, panelAlpha: Float) {
     Surface(
-        color = Color(0xFF241A34),
+        color = Color(0xFF241A34).copy(alpha = panelAlpha),
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
     ) {
@@ -686,6 +693,7 @@ private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.
 @Composable
 private fun YukiPage(
     assistant: AssistantProfile,
+    panelAlpha: Float,
     messages: List<ChatMessage>,
     provider: String,
     sending: Boolean,
@@ -712,7 +720,7 @@ private fun YukiPage(
             IconButton(onClick = onClear) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
         }
         Surface(
-            color = Color(0xFF201531).copy(alpha = 0.88f),
+            color = Color(0xFF201531).copy(alpha = panelAlpha),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.25f))
         ) {
@@ -732,7 +740,7 @@ private fun YukiPage(
         ) {
             if (messages.isEmpty()) {
                 item {
-                    Surface(color = Color(0xFF171020).copy(alpha = 0.8f), shape = RoundedCornerShape(18.dp)) {
+                    Surface(color = Color(0xFF171020).copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Хмпф. Ну и что будем искать?", fontWeight = FontWeight.SemiBold)
                             Text("Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
@@ -744,18 +752,18 @@ private fun YukiPage(
                 val fromUser = message.role == "user"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        color = if (fromUser) Color(0xFF553D7C) else Color(0xFF211831),
+                        color = (if (fromUser) Color(0xFF553D7C) else Color(0xFF211831)).copy(alpha = panelAlpha),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.widthIn(max = 320.dp)
                     ) {
                         Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = Color(0xFFD8C9FF), fontWeight = FontWeight.Bold)
+                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = Color(0xFFE6D9FF), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 message.text,
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                color = if (fromUser) Color(0xFFF7F2FF) else Color(0xFFF4EDFF)
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = if (fromUser) Color(0xFFFFFFFF) else Color(0xFFFBF9FF)
                             )
                         }
                     }
@@ -778,7 +786,7 @@ private fun YukiPage(
             }
         }
 
-        Surface(color = Color(0xFF211631).copy(alpha = 0.95f), shape = RoundedCornerShape(20.dp)) {
+        Surface(color = Color(0xFF211631).copy(alpha = panelAlpha), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = input,
@@ -838,14 +846,14 @@ private fun LibraryPage(
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (selected == "Закладки") {
-                if (bookmarks.isEmpty()) item { EmptyState("Здесь пока нет закладок", "Нажми на значок закладки в браузере, чтобы сохранить сайт.") }
+                if (bookmarks.isEmpty()) item { EmptyState("Здесь пока нет закладок", "Нажми на значок закладки в браузере, чтобы сохранить сайт.", panelAlpha) }
                 items(bookmarks, key = { it.url }) { item ->
                     LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = {
                         IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить закладку") }
                     })
                 }
             } else {
-                if (history.isEmpty()) item { EmptyState("История пуста", "Открытые страницы появятся здесь.") }
+                if (history.isEmpty()) item { EmptyState("История пуста", "Открытые страницы появятся здесь.", panelAlpha) }
                 items(history, key = { "${it.url}_${it.visitedAt}" }) { item ->
                     LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = null)
                 }
@@ -1060,7 +1068,7 @@ private fun SettingsPage(
             Text("Внешний вид, поиск и подключение ИИ.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
         }
         item {
-            SettingsCard(title = "Поисковая система", icon = Icons.Filled.Language) {
+            SettingsCard(title = "Поисковая система", icon = Icons.Filled.Language, panelAlpha = preferences.panelAlpha) {
                 Box {
                     OutlinedButton(onClick = { engineMenu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("${preferences.searchEngine}  ▾")
@@ -1078,7 +1086,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "ИИ-провайдер и модель", icon = Icons.Filled.SmartToy) {
+            SettingsCard(title = "ИИ-провайдер и модель", icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     providers.forEach { provider ->
                         FilterChip(
@@ -1124,7 +1132,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "API-ключи", icon = Icons.Filled.Tune) {
+            SettingsCard(title = "API-ключи", icon = Icons.Filled.Tune, panelAlpha = preferences.panelAlpha) {
                 Text("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 providers.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
@@ -1174,7 +1182,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "Оформление", icon = Icons.Filled.Palette) {
+            SettingsCard(title = "Оформление", icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
                 Text("Тема")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("dark" to "Тёмная", "light" to "Светлая").forEach { (value, label) ->
@@ -1194,14 +1202,14 @@ private fun SettingsPage(
                         }
                     }
                 }
-                SliderLine("Прозрачность панелей", preferences.panelAlpha, 0.35f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
+                SliderLine("Прозрачность интерфейса", preferences.panelAlpha, 0.15f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
                 SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
                 SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
                 SliderLine("Прозрачность иконок", preferences.iconAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(iconAlpha = it)) }, display = "${(preferences.iconAlpha * 100).toInt()}%")
             }
         }
         item {
-            SettingsCard(title = "Обои", icon = Icons.Filled.Favorite) {
+            SettingsCard(title = "Обои", icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
                 Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onPickWallpaper) { Text("Выбрать из галереи") }
@@ -1211,7 +1219,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "Сброс", icon = Icons.Filled.Refresh) {
+            SettingsCard(title = "Сброс", icon = Icons.Filled.Refresh, panelAlpha = preferences.panelAlpha) {
                 Text("Вернуть оформление и параметры поиска к исходным. Сохранённые API-ключи не удаляются.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 OutlinedButton(onClick = onReset) { Text("Сбросить настройки") }
             }
@@ -1223,9 +1231,9 @@ private fun SettingsPage(
 }
 
 @Composable
-private fun SettingsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = Color(0xFF20172C).copy(alpha = 0.92f),
+        color = Color(0xFF20172C).copy(alpha = panelAlpha),
         shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
     ) {
@@ -1252,8 +1260,8 @@ private fun SliderLine(label: String, value: Float, range: ClosedFloatingPointRa
 }
 
 @Composable
-private fun EmptyState(title: String, subtitle: String) {
-    Surface(color = Color(0xFF20172C).copy(alpha = 0.85f), shape = RoundedCornerShape(18.dp)) {
+private fun EmptyState(title: String, subtitle: String, panelAlpha: Float) {
+    Surface(color = Color(0xFF20172C).copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)

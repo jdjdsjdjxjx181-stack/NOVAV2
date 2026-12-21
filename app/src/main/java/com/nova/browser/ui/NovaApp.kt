@@ -589,7 +589,7 @@ private fun BrowserPage(
                         Text("NOVA", fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
                         Text("Что будем искать?", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
                         Surface(
-                            color = Color(0xFF211631).copy(alpha = panelAlpha),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                             shape = RoundedCornerShape(cornerRadius.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                         ) {
@@ -867,7 +867,7 @@ private fun YukiPage(
             }
         }
 
-        Surface(color = Color(0xFF211631).copy(alpha = panelAlpha), shape = RoundedCornerShape(20.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = input,
@@ -984,7 +984,7 @@ private fun AssistantsPage(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
                 Surface(
-                    color = Color(0xFF20172C).copy(alpha = panelAlpha),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                     shape = RoundedCornerShape(18.dp),
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                 ) {
@@ -1314,7 +1314,7 @@ private fun SettingsPage(
 @Composable
 private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = Color(0xFF20172C).copy(alpha = panelAlpha),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
         shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     ) {
@@ -1342,7 +1342,7 @@ private fun SliderLine(label: String, value: Float, range: ClosedFloatingPointRa
 
 @Composable
 private fun EmptyState(title: String, subtitle: String, panelAlpha: Float) {
-    Surface(color = Color(0xFF20172C).copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)

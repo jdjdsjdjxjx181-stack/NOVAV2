@@ -10,13 +10,14 @@ import java.net.URLEncoder
 
 object AiClient {
     suspend fun listModels(provider: String, apiKey: String): List<String> = withContext(Dispatchers.IO) {
-        require(apiKey.isNotBlank()) { "Введи API-ключ перед проверкой." }
+        val cleanApiKey = apiKey.trim()
+        require(cleanApiKey.isNotEmpty()) { "Введи API-ключ перед проверкой." }
         val response = when (provider.lowercase()) {
-            "deepseek" -> requestGet("https://api.deepseek.com/models", apiKey)
-            "groq" -> requestGet("https://api.groq.com/openai/v1/models", apiKey)
+            "deepseek" -> requestGet("https://api.deepseek.com/models", cleanApiKey)
+            "groq" -> requestGet("https://api.groq.com/openai/v1/models", cleanApiKey)
             "google gemini", "gemini" -> requestGet(
                 "https://generativelanguage.googleapis.com/v1beta/models",
-                googleApiKey = apiKey
+                googleApiKey = cleanApiKey
             )
             else -> throw IllegalArgumentException("Неизвестный ИИ-провайдер: $provider")
         }
@@ -73,12 +74,13 @@ object AiClient {
         previousMessages: List<Pair<String, String>>,
         userMessage: String
     ): String = withContext(Dispatchers.IO) {
-        require(apiKey.isNotBlank()) { "Добавь API-ключ провайдера в настройках NOVA." }
+        val cleanApiKey = apiKey.trim()
+        require(cleanApiKey.isNotEmpty()) { "Добавь API-ключ провайдера в настройках NOVA." }
         require(model.isNotBlank()) { "Укажи название модели в настройках." }
         when (provider.lowercase()) {
             "deepseek" -> openAiCompatible(
                 endpoint = "https://api.deepseek.com/chat/completions",
-                apiKey = apiKey,
+                apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,
                 previousMessages = previousMessages,
@@ -86,14 +88,14 @@ object AiClient {
             )
             "groq" -> openAiCompatible(
                 endpoint = "https://api.groq.com/openai/v1/chat/completions",
-                apiKey = apiKey,
+                apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,
                 previousMessages = previousMessages,
                 userMessage = userMessage
             )
             "google gemini", "gemini" -> gemini(
-                apiKey = apiKey,
+                apiKey = cleanApiKey,
                 model = model,
                 systemPrompt = systemPrompt,
                 previousMessages = previousMessages,

@@ -26,6 +26,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,6 +84,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -120,6 +123,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -599,7 +603,10 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                         else -> Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha))
                     }
                 },
-                label = { Text(label, fontSize = 10.sp, maxLines = 1) }
+                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
+                )
             )
         }
     }
@@ -1616,7 +1623,12 @@ private fun AssistantsPage(
                 Text("Помощники", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("Выбирай Юки или создай своего персонажа.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
-            Button(onClick = { creating = true }) { Icon(Icons.Filled.Add, contentDescription = null); Text("Создать") }
+            Button(
+                onClick = { creating = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.42f, 0.94f))
+                )
+            ) { Icon(Icons.Filled.Add, contentDescription = null); Text("Создать") }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
@@ -1747,14 +1759,34 @@ private fun AssistantEditorDialog(
                     singleLine = true
                 )
                 Text("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val selectedAvatar = avatarUri
-                    if (selectedAvatar != null) UriAvatar(selectedAvatar, 48.dp, fallbackColor = color)
-                    else Box(Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(color)), contentAlignment = Alignment.Center) {
-                        Text(name.take(1).ifBlank { "?" }.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .background(colorFromHex(color))
+                            .pointerInput(avatarUri) {
+                                detectTapGestures { tap ->
+                                    mouthX = (tap.x / size.width).coerceIn(0.05f, 0.95f)
+                                    mouthY = (tap.y / size.height).coerceIn(0.05f, 0.95f)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedAvatar != null) UriAvatar(selectedAvatar, 88.dp, fallbackColor = color)
+                        else Text(name.take(1).ifBlank { "?" }.uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+                        Box(
+                            Modifier
+                                .offset(x = 88.dp * mouthX - 4.dp, y = 88.dp * mouthY - 2.dp)
+                                .size(width = 8.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(Color(0xFF71334F))
+                        )
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Аватар помощника", fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                        Text("Нажми на лицо в превью, чтобы поставить рот.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                         TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text("Выбрать изображение") }
                     }
                 }
@@ -1961,7 +1993,10 @@ private fun SettingsPage(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(
                                 onClick = { validateProviderKey(provider, draft, saveOnSuccess = true) },
-                                enabled = draft.isNotBlank() && checkingProviders[provider] != true
+                                enabled = draft.isNotBlank() && checkingProviders[provider] != true,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
+                                )
                             ) { Text(if (checkingProviders[provider] == true) "Проверка…" else "Проверить и сохранить") }
                             TextButton(
                                 onClick = { validateProviderKey(provider, secrets.read(provider).orEmpty()) },
@@ -2030,7 +2065,12 @@ private fun SettingsPage(
             SettingsCard(title = "Обои", icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
                 Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPickWallpaper) { Text("Выбрать из галереи") }
+                    Button(
+                        onClick = onPickWallpaper,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
+                        )
+                    ) { Text("Выбрать из галереи") }
                     TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text("Убрать") }
                 }
                 if (preferences.wallpaperUri != null) Text("Обои установлены", color = Color(0xFF8FE1B1), fontSize = 11.sp)

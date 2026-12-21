@@ -146,9 +146,11 @@ class NovaStore(context: Context) {
 
     fun loadAssistants(
         defaultProvider: String = "DeepSeek",
-        defaultModel: String = "deepseek-flash"
+        defaultModel: String = "deepseek-flash",
+        apiKeyAvailable: (String) -> Boolean = { false }
     ): List<AssistantProfile> {
         val loaded = readArray(KEY_ASSISTANTS) { item ->
+            val provider = item.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider
             AssistantProfile(
                 id = item.optString("id"),
                 name = item.optString("name"),
@@ -156,13 +158,15 @@ class NovaStore(context: Context) {
                 style = item.optString("style"),
                 avatarColor = item.optString("avatarColor", "#8B5CF6"),
                 avatarUri = item.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
-                provider = item.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
+                provider = provider,
                 model = item.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
                 isBuiltIn = false,
                 typingSpeedMs = item.optInt("typingSpeedMs", 22).coerceIn(10, 70),
                 mouthAnimationEnabled = item.optBoolean("mouthAnimationEnabled", true),
                 mouthX = item.optDouble("mouthX", 0.5).toFloat().coerceIn(0.05f, 0.95f),
-                mouthY = item.optDouble("mouthY", 0.58).toFloat().coerceIn(0.05f, 0.95f)
+                mouthY = item.optDouble("mouthY", 0.58).toFloat().coerceIn(0.05f, 0.95f),
+                replyTextHex = item.optString("replyTextHex", "#F5F1FF").takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#F5F1FF",
+                apiEnabled = item.optBoolean("apiEnabled", apiKeyAvailable(provider))
             )
         }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
         // One-time migration: freeze the old global provider/model as this profile's
@@ -179,15 +183,21 @@ class NovaStore(context: Context) {
 
     fun loadYukiProfile(
         defaultProvider: String = "DeepSeek",
-        defaultModel: String = "deepseek-flash"
+        defaultModel: String = "deepseek-flash",
+        apiKeyAvailable: (String) -> Boolean = { false }
     ): AssistantProfile {
         val stored = prefs.getString(KEY_YUKI_PROFILE, null)
             ?.let(::runCatchingJson)
         if (stored == null) {
-            return DefaultYuki.copy(provider = defaultProvider, model = defaultModel).also(::saveYukiProfile)
+            return DefaultYuki.copy(
+                provider = defaultProvider,
+                model = defaultModel,
+                apiEnabled = apiKeyAvailable(defaultProvider)
+            ).also(::saveYukiProfile)
         }
         val legacyPersonality = "Язвительная, остроумная и немного высокомерная, но без злобы. Любит короткие точные ответы, иногда подшучивает, не унижает собеседника и всегда старается быть полезной."
         val legacyStyle = "Разговорный русский язык, лёгкий сарказм, ясные объяснения и дружелюбный тон."
+        val storedProvider = stored.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider
         val profile = AssistantProfile(
             id = "yuki",
             name = stored.optString("name", DefaultYuki.name),
@@ -199,13 +209,15 @@ class NovaStore(context: Context) {
             },
             avatarColor = stored.optString("avatarColor", DefaultYuki.avatarColor),
             avatarUri = stored.optString("avatarUri").takeIf { it.isNotBlank() && it != "null" },
-            provider = stored.optString("provider").takeIf { it.isNotBlank() } ?: defaultProvider,
+            provider = storedProvider,
             model = stored.optString("model").takeIf { it.isNotBlank() } ?: defaultModel,
             isBuiltIn = true,
             typingSpeedMs = stored.optInt("typingSpeedMs", DefaultYuki.typingSpeedMs).coerceIn(10, 70),
             mouthAnimationEnabled = stored.optBoolean("mouthAnimationEnabled", DefaultYuki.mouthAnimationEnabled),
             mouthX = DefaultYuki.mouthX,
-            mouthY = DefaultYuki.mouthY
+            mouthY = DefaultYuki.mouthY,
+            replyTextHex = stored.optString("replyTextHex", DefaultYuki.replyTextHex).takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: DefaultYuki.replyTextHex,
+            apiEnabled = stored.optBoolean("apiEnabled", apiKeyAvailable(storedProvider))
         )
         // Upgrade only the shipped legacy defaults. Preserve any custom Yuki persona.
         if (profile.personality != stored.optString("personality") ||
@@ -232,6 +244,8 @@ class NovaStore(context: Context) {
         .put("mouthAnimationEnabled", profile.mouthAnimationEnabled)
         .put("mouthX", profile.mouthX.coerceIn(0.05f, 0.95f).toDouble())
         .put("mouthY", profile.mouthY.coerceIn(0.05f, 0.95f).toDouble())
+        .put("replyTextHex", profile.replyTextHex.takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#F5F1FF")
+        .put("apiEnabled", profile.apiEnabled)
 
     private fun chatKey(assistantId: String): String = assistantChatStorageKey(assistantId)
 

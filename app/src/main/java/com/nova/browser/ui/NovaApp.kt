@@ -138,7 +138,6 @@ import com.nova.browser.data.AssistantProfile
 import com.nova.browser.data.Bookmark
 import com.nova.browser.data.BrowserTab
 import com.nova.browser.data.ChatMessage
-import com.nova.browser.data.DefaultYuki
 import com.nova.browser.data.HistoryEntry
 import com.nova.browser.data.NovaPreferences
 import com.nova.browser.data.NovaStore
@@ -1445,10 +1444,22 @@ private fun SettingsPage(
                         }
                     }
                 }
-                SliderLine("Прозрачность панелей", preferences.panelAlpha, 0.25f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
+                SliderLine(
+                    "Прозрачность панелей",
+                    1f - preferences.panelAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(panelAlpha = 1f - it)) },
+                    display = "${((1f - preferences.panelAlpha) * 100).toInt()}%"
+                )
                 SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
                 SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
-                SliderLine("Прозрачность иконок", preferences.iconAlpha, 0.05f..1f, onChange = { onPreferencesChange(preferences.copy(iconAlpha = it)) }, display = "${(preferences.iconAlpha * 100).toInt()}%")
+                SliderLine(
+                    "Прозрачность иконок",
+                    1f - preferences.iconAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(iconAlpha = 1f - it)) },
+                    display = "${((1f - preferences.iconAlpha) * 100).toInt()}%"
+                )
             }
         }
         item {

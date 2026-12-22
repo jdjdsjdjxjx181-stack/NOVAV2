@@ -469,7 +469,7 @@ fun NovaApp() {
 
     val pageEntryProgress = remember { Animatable(1f) }
     LaunchedEffect(page, preferences.animations) {
-        if (!preferences.animations) { pageEntryProgress.snapTo(1f); return@LaunchedEffect }
+        if (!preferences.animations || !android.animation.ValueAnimator.areAnimatorsEnabled()) { pageEntryProgress.snapTo(1f); return@LaunchedEffect }
         pageEntryProgress.snapTo(0.94f)
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
@@ -480,31 +480,33 @@ fun NovaApp() {
             onPrimary = Color.White,
             secondary = Color(0xFF7752B9),
             background = Color(0xFFF6F1FF),
-            surface = Color(0xFFFFFBFF),
+            surface = Color(0xFFE8F6FF),
             onSurface = Color(0xFF211A2B)
         )
     } else {
         darkColorScheme(
             primary = accent,
-            onPrimary = Color(0xFF1C1232),
-            secondary = Color(0xFFD4C2FF),
-            background = Color(0xFF080619),
-            surface = Color(0xFF202036),
-            surfaceVariant = Color(0xFF303049),
-            onSurface = Color(0xFFF7F2FF)
+            onPrimary = Color(0xFF0F1220),
+            secondary = Color(0xFFE1E2ED),
+            background = Color(0xFF0F1220),
+            surface = Color(0xFF0F1220),
+            surfaceVariant = Color(0xFF232840),
+            onSurface = Color(0xFFFFFFFF)
         )
     }
 
     val backgroundGradient = if (preferences.theme == "light") {
-        listOf(Color(0xFFF9F6FF), Color(0xFFEDE6F7), Color(0xFFFFFBFF))
+        listOf(Color(0xFFEEF2FF), Color(0xFFF7F0FF), Color(0xFFE8F6FF))
     } else {
-        listOf(Color(0xFF070616), Color(0xFF15133D), Color(0xFF0A0924))
+        listOf(Color(0xFF0F1220), Color(0xFF171B30), Color(0xFF1A1D2E))
     }
 
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalOptions provides preferences,
+    CompositionLocalProvider(LocalOptions provides preferences.copy(animations = preferences.animations && android.animation.ValueAnimator.areAnimatorsEnabled()),
         LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, shapes = androidx.compose.material3.Shapes(
+        small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp))) {
         NovaGreeting {
             Scaffold(
                 containerColor = Color.Transparent,
@@ -521,7 +523,8 @@ fun NovaApp() {
                         )
                         .padding(innerPadding)
                 ) {
-                    WallpaperLayer(preferences.wallpaperUri, blurRadius = 5.dp)
+                    if (preferences.wallpaperUri != null) {
+                    WallpaperLayer(preferences.wallpaperUri, blurRadius = 14.dp)
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
@@ -530,6 +533,7 @@ fun NovaApp() {
                             )
                         )
                     )
+                    }
                     Box(
                         Modifier.fillMaxSize().padding(horizontal = 12.dp)
                             .graphicsLayer {
@@ -728,7 +732,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
     NavigationBar(
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 7.dp)
-            .animateContentSize(animationSpec = tween(180))
+            
             .clip(RoundedCornerShape(24.dp))
             .border(1.dp, Color(0x66C6B4FF), RoundedCornerShape(24.dp)),
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
@@ -1131,7 +1135,7 @@ private fun YukiPage(
     val speakingNow = mouthOpen && assistant.mouthAnimationEnabled && LocalOptions.current.animations
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(180)),
+            modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.92f).coerceIn(0.12f, 0.96f)),
             shape = RoundedCornerShape(24.dp),
             border = androidx.compose.foundation.BorderStroke(
@@ -1394,7 +1398,7 @@ private fun YukiPage(
         }
 
         Surface(
-            modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+            modifier = Modifier,
             color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
             shape = RoundedCornerShape(20.dp)
         ) {
@@ -1777,7 +1781,7 @@ private fun AssistantsPage(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
                 Surface(
-                    modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+                    modifier = Modifier,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                     shape = RoundedCornerShape(18.dp),
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null

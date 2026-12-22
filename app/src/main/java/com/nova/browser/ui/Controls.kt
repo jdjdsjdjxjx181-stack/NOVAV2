@@ -22,8 +22,10 @@ internal val LocalOptions = compositionLocalOf { NovaPreferences() }
 @Composable internal fun Pane(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalOptions.current
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(p.cornerRadius.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = p.panelAlpha.coerceIn(0.74f, 1f)),
-        shadowElevation = 1.dp) {
+        color = MaterialTheme.colorScheme.surface.copy(alpha = p.panelAlpha.coerceIn(0.55f, 1f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = .24f), MaterialTheme.colorScheme.onSurface.copy(alpha = .11f)))),
+        shadowElevation = 5.dp) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = content)
     }
 }

@@ -24,7 +24,7 @@ class NovaStore(context: Context) {
         }
         return NovaPreferences(
             theme = json.optString("theme", "dark"),
-            accentHex = json.optString("accentHex", "#A98BFF"),
+            accentHex = json.optString("accentHex", "#00E5FF"),
             panelAlpha = migratedPanelAlpha,
             cornerRadius = json.optDouble("cornerRadius", 22.0).toFloat().coerceIn(8f, 36f),
             uiScale = json.optDouble("uiScale", 1.0).toFloat().coerceIn(0.85f, 1.15f),

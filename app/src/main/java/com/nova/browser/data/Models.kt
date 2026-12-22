@@ -4,7 +4,7 @@ import java.util.UUID
 
 data class NovaPreferences(
     val theme: String = "dark",
-    val accentHex: String = "#A98BFF",
+    val accentHex: String = "#00E5FF",
     val panelAlpha: Float = 0.58f,
     val cornerRadius: Float = 22f,
     val uiScale: Float = 1f,

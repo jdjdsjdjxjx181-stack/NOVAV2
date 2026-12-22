@@ -13,6 +13,21 @@ data class NovaPreferences(
     val searchEngine: String = "DuckDuckGo",
     val provider: String = "DeepSeek",
     val model: String = "deepseek-flash",
+    val language: String = "ru",
+    val startPage: String = "nova",
+    val backHome: Boolean = true,
+    val saveHistory: Boolean = true,
+    val animations: Boolean = true,
+    val yukiMotion: Boolean = true,
+    val showWeather: Boolean = true,
+    val showNews: Boolean = true,
+    val showSites: Boolean = true,
+    val locationName: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val newsSource: String = "ALL",
+    val newsTopic: String = "ALL",
+    val refreshMinutes: Int = 30,
     val assistantId: String = "yuki"
 )
 

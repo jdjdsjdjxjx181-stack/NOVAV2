@@ -33,6 +33,21 @@ class NovaStore(context: Context) {
             searchEngine = json.optString("searchEngine", "DuckDuckGo"),
             provider = json.optString("provider", "DeepSeek"),
             model = json.optString("model", "deepseek-flash"),
+            language = json.optString("language", "ru"),
+            startPage = json.optString("startPage", "nova"),
+            backHome = json.optBoolean("backHome", true),
+            saveHistory = json.optBoolean("saveHistory", true),
+            animations = json.optBoolean("animations", true),
+            yukiMotion = json.optBoolean("yukiMotion", true),
+            showWeather = json.optBoolean("showWeather", true),
+            showNews = json.optBoolean("showNews", true),
+            showSites = json.optBoolean("showSites", true),
+            locationName = json.optString("locationName", ""),
+            latitude = json.optDouble("latitude", 0.0),
+            longitude = json.optDouble("longitude", 0.0),
+            newsSource = json.optString("newsSource", "ALL"),
+            newsTopic = json.optString("newsTopic", "ALL"),
+            refreshMinutes = json.optInt("refreshMinutes", 30),
             assistantId = json.optString("assistantId", "yuki")
         )
     }
@@ -49,6 +64,21 @@ class NovaStore(context: Context) {
             .put("searchEngine", value.searchEngine)
             .put("provider", value.provider)
             .put("model", value.model)
+            .put("language", value.language)
+            .put("startPage", value.startPage)
+            .put("backHome", value.backHome)
+            .put("saveHistory", value.saveHistory)
+            .put("animations", value.animations)
+            .put("yukiMotion", value.yukiMotion)
+            .put("showWeather", value.showWeather)
+            .put("showNews", value.showNews)
+            .put("showSites", value.showSites)
+            .put("locationName", value.locationName)
+            .put("latitude", value.latitude)
+            .put("longitude", value.longitude)
+            .put("newsSource", value.newsSource)
+            .put("newsTopic", value.newsTopic)
+            .put("refreshMinutes", value.refreshMinutes)
             .put("assistantId", value.assistantId)
         prefs.edit().putString(KEY_SETTINGS, json.toString()).apply()
     }

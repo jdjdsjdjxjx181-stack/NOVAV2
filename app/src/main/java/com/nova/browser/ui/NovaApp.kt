@@ -2,7 +2,6 @@
 
 package com.nova.browser.ui
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,6 +18,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CloudQueue
@@ -197,6 +198,7 @@ fun NovaApp() {
 
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
+    var cupOrigin by remember { mutableStateOf(NovaPage.Library) }
     var connectionAssistantId by remember { mutableStateOf<String?>(null) }
     var tabs by remember { mutableStateOf(listOf(BrowserTab(url = if (preferences.startPage == "search") BrowserUtils.homeUrl(preferences.searchEngine) else "about:blank"))) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
@@ -472,6 +474,7 @@ fun NovaApp() {
                 if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else if (activeTab.url != "about:blank" && preferences.backHome) navigate("about:blank")
                 else (context as? android.app.Activity)?.moveTaskToBack(true)
             }
+            NovaPage.Cups -> page = cupOrigin
             else -> page = NovaPage.Browser
         }
     }
@@ -496,6 +499,7 @@ fun NovaApp() {
     } else {
         darkColorScheme(
             primary = accent,
+            primaryContainer = Color(0xFF51368A), onPrimaryContainer = Color.White,
             onPrimary = Color(0xFF0F1220),
             secondary = Color(0xFFE1E2ED),
             background = Color(0xFF0F1220),
@@ -512,6 +516,7 @@ fun NovaApp() {
     }
 
     val density = LocalDensity.current
+    val editing = WindowInsets.ime.getBottom(density) > 0
     CompositionLocalProvider(LocalOptions provides preferences.copy(animations = preferences.animations && android.animation.ValueAnimator.areAnimatorsEnabled()),
         LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
     MaterialTheme(colorScheme = colors, shapes = androidx.compose.material3.Shapes(
@@ -522,7 +527,7 @@ fun NovaApp() {
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha, onSelect = { page = it })
+                    if (!editing) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha, onSelect = { page = it })
                 }
             ) { innerPadding ->
                 Box(
@@ -531,7 +536,7 @@ fun NovaApp() {
                         .background(
                             Brush.verticalGradient(backgroundGradient)
                         )
-                        .padding(innerPadding)
+                        .padding(innerPadding).consumeWindowInsets(innerPadding)
                 ) {
                     if (preferences.wallpaperUri != null) {
                     WallpaperLayer(preferences.wallpaperUri, blurRadius = 14.dp)
@@ -596,7 +601,7 @@ fun NovaApp() {
                                 ensureAssistantChat("yuki")
                                 updatePreferences(preferences.copy(assistantId="yuki"))
                                 page=NovaPage.Yuki
-                            }, game={page=NovaPage.Cups})
+                            }, game={cupOrigin=NovaPage.CompanionRoom; page=NovaPage.Cups})
                             NovaPage.Cups -> CupsPage()
                             NovaPage.Yuki -> YukiPage(
                                 assistant = activeAssistant,
@@ -637,7 +642,7 @@ fun NovaApp() {
                             NovaPage.Library -> LibraryPage(
                                 history = history,
                                 games = { page = NovaPage.Tetris },
-                                cups = { page = NovaPage.Cups },
+                                cups = { cupOrigin=NovaPage.Library; page = NovaPage.Cups },
                                 bookmarks = bookmarks,
                                 panelAlpha = preferences.panelAlpha,
                                 onOpen = ::navigate,
@@ -770,7 +775,6 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
     NavigationBar(
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 7.dp)
-            
             .clip(RoundedCornerShape(24.dp))
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=.16f), RoundedCornerShape(24.dp)),
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
@@ -888,7 +892,7 @@ private fun BrowserPage(
 
         if (tab.url != "about:blank") {
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha.coerceIn(.60f,1f)),
                 shape = CircleShape,
                 shadowElevation = if (focused) 8.dp else 1.dp,
                 border = androidx.compose.foundation.BorderStroke(1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.16f))
@@ -1134,7 +1138,7 @@ private fun YukiPage(
     agents: () -> Unit,
     onLocalPhrase: () -> Unit
 ) {
-    var input by remember(assistant.id) { mutableStateOf("") }
+    var input by androidx.compose.runtime.saveable.rememberSaveable(assistant.id) { mutableStateOf("") }
     val voiceContext = LocalContext.current
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = it }
@@ -1170,6 +1174,7 @@ private fun YukiPage(
         }
     }
 
+    val animateChat = LocalOptions.current.animations
     val streamScrollBucket = streamingText.length / 36
     LaunchedEffect(assistant.id, messages.size, sending, error, streamScrollBucket, streamingComplete) {
         val itemCount = messages.size +
@@ -1177,12 +1182,16 @@ private fun YukiPage(
             (if (streamingText.isNotBlank()) 1 else 0) +
             (if (sending && streamingText.isBlank()) 1 else 0) +
             (if (error != null) 1 else 0)
-        if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
+        if (itemCount > 0) {
+            if (animateChat) chatListState.animateScrollToItem(itemCount - 1)
+            else chatListState.scrollToItem(itemCount - 1)
+        }
     }
 
+    val compactChat = WindowInsets.ime.getBottom(LocalDensity.current)>0 || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
     val speakingNow = mouthOpen && assistant.mouthAnimationEnabled && LocalOptions.current.animations
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(
+        if (!compactChat) Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.92f).coerceIn(0.12f, 0.96f)),
             shape = RoundedCornerShape(24.dp),
@@ -1235,27 +1244,27 @@ private fun YukiPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (validatingApi) LinearProgressIndicator(Modifier.width(20.dp))
                         Switch(
                             checked = apiEnabled,
                             onCheckedChange = onToggleApiMode,
                             enabled = !validatingApi && !sending,
-                            modifier = Modifier.size(width = 42.dp, height = 28.dp)
+                            modifier = Modifier.size(width = 52.dp, height = 48.dp)
                         )
-                        IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.Palette, contentDescription = tr("Цвет текста ответов","Reply text color"), modifier = Modifier.size(17.dp))
                         }
                         IconButton(
                             onClick = onOpenSettings,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(NovaIcons.Tune, contentDescription = tr("Настройки помощника","Assistant settings"), modifier = Modifier.size(17.dp))
                         }
                         IconButton(
                             onClick = onClear,
                             enabled = !sending,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(NovaIcons.Delete, contentDescription = tr("Очистить чат","Clear chat"), modifier = Modifier.size(17.dp))
                         }
@@ -1333,11 +1342,11 @@ private fun YukiPage(
                 val messageKey = chatMessageKey(index, message)
                 val isBeingShownAsStream = streamingText.isNotBlank() &&
                     message.role == "assistant" && message.createdAt == streamedReplyTimestamp
-                val animateThisMessage = !fromUser && messageKey == activeTypewriterKey
+                val animateThisMessage = animateChat && !fromUser && messageKey == activeTypewriterKey
                 if (!isBeingShownAsStream) AnimatedVisibility(
                     visible = true,
-                    enter = fadeIn(animationSpec = tween(170)) +
-                        slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 10 })
+                    enter = fadeIn(animationSpec = tween(if(animateChat) 200 else 0)) +
+                        slideInVertically(animationSpec = tween(if(animateChat) 220 else 0), initialOffsetY = { it / 10 })
                 ) {
                     if (fromUser) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1431,7 +1440,7 @@ private fun YukiPage(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AssistantChibiAvatar(assistant, 42.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
                         Text(assistant.name + " готовит ответ…", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        TypingDots()
                     }
                 }
             }
@@ -1445,7 +1454,7 @@ private fun YukiPage(
             }
         }
 
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        if (!compactChat) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             if (assistant.id=="yuki") {
                 TextButton(onClick={onSend("Расскажи анекдот")},enabled=!sending,modifier=Modifier.height(48.dp)) {
                     Text(if (messages.lastOrNull { it.role=="user" }?.text=="Расскажи анекдот") tr("Ещё","Another") else tr("Анекдот","Joke"))

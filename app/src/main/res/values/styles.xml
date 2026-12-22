@@ -3,11 +3,11 @@
     <style name="Theme.NOVA" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#090611</item>
-        <item name="android:navigationBarColor">#090611</item>
+        <item name="android:statusBarColor">#0F1220</item>
+        <item name="android:navigationBarColor">#0F1220</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:colorAccent">#B69CFF</item>
-        <item name="android:windowBackground">#090611</item>
+        <item name="android:colorAccent">#00E5FF</item>
+        <item name="android:windowBackground">#0F1220</item>
     </style>
 </resources>

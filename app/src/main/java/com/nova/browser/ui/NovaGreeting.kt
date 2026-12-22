@@ -41,13 +41,13 @@ internal fun NovaGreeting(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         val backdrop = if (!visible) Modifier else Modifier
             .clearAndSetSemantics { }
-            .blur((18f * (1f - reveal.value)).dp)
+            .blur(14.dp)
         Box(Modifier.fillMaxSize().then(backdrop)) { content() }
         if (visible) {
             BackHandler { visible = false }
             LaunchedEffect(Unit) {
                 ink.animateTo(1f, tween(1250, easing = LinearEasing))
-                reveal.animateTo(1f, tween(durationMillis = 470, delayMillis = 360))
+                reveal.animateTo(1f, tween(durationMillis = 260, delayMillis = 160))
                 visible = false
             }
             val shade = if (Build.VERSION.SDK_INT >= 31) 0.62f else 0.93f
@@ -55,7 +55,7 @@ internal fun NovaGreeting(content: @Composable () -> Unit) {
                 Modifier.fillMaxSize()
                     .graphicsLayer { alpha = 1f - reveal.value }
                     .background(Brush.radialGradient(listOf(
-                        Color(0xFF38225D).copy(alpha = shade), Color(0xEC080617)
+                        Color(0xFF362460).copy(alpha = shade), Color(0xEC0F1220)
                     )))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

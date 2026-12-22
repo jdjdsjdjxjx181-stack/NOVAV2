@@ -22,6 +22,7 @@ internal fun CupsPage() {
     val config=LocalConfiguration.current
     val landscape=config.screenWidthDp>config.screenHeightDp
     val motion=LocalOptions.current.animations
+    val pixels=LocalDensity.current
     var level by remember { mutableIntStateOf(prefs.getInt("level",1).coerceIn(0,2)) }
     var score by remember { mutableStateOf(CupScore(prefs.getInt("points",0),prefs.getInt("streak",0),prefs.getInt("best",0))) }
     var serial by remember { mutableIntStateOf(0) }
@@ -42,7 +43,7 @@ internal fun CupsPage() {
             val scroll=rememberScrollState()
             LaunchedEffect(phase) {
                 if(phase==1) {
-                    if(landscape) scroll.scrollTo(68.dp.value.toInt() * context.resources.displayMetrics.density.toInt())
+                    if(landscape) scroll.scrollTo(with(pixels) { 94.dp.roundToPx() })
                     delay(950)
                     lift.animateTo(0f,tween(if(motion) 240 else 0))
                     phase=2

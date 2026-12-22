@@ -85,7 +85,11 @@ internal object CompanionLines {
     fun isJoke(s:String)=topic(s)=="joke"
     fun reply(profile:AssistantProfile,s:String,last:String?):String {
         val key=topic(s)
-        if(profile.id!="yuki" || key==null) return OfflineAssistantReplies.reply(profile,s)
-        return lines.getValue(key).filterNot { it==last }.random()
+        if (profile.id!="yuki") return OfflineAssistantReplies.reply(profile,s)
+        if (key==null) {
+            val answer=OfflineAssistantReplies.reply(profile,s)
+            if (answer!=last) return answer
+        }
+        return lines.getValue(key ?: "other").filterNot { it==last }.random()
     }
 }

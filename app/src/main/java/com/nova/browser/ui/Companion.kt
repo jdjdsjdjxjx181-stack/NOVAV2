@@ -1,7 +1,9 @@
 package com.nova.browser.ui
 
 import android.content.Context
-import android.media.*
+import android.media.AudioTrack
+import android.media.AudioFormat
+import android.media.AudioAttributes
 import android.os.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -135,7 +137,7 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit) {
                     Image(painterResource(R.drawable.yuki_full),"Юки",Modifier.fillMaxSize())
                     Canvas(Modifier.matchParentSize()) {
                         val t=motion.value
-                        if(zone==TouchZone.HEAD && t<1f) for(x in listOf(.395f,.56f))
+                        if(zone==TouchZone.HEAD && t<1f) for(x in listOf(.357f,.519f))
                             drawOval(Color(1f,.24f,.52f,.42f*sin(t*3.14159f)),Offset(size.width*x,size.height*.222f),Size(size.width*.072f,size.height*.024f))
                     }
                     if(zone==TouchZone.HAND) Text("👋",Modifier.align(Alignment.CenterEnd).graphicsLayer {
@@ -174,4 +176,20 @@ internal fun CompanionOptions() {
         label={Text(tr("Как тебя называть?","Your name"))},singleLine=true,modifier=Modifier.fillMaxWidth())
     Toggle(tr("Звук Юки","Yuki sound"),sound) {sound=it; prefs.edit().putBoolean("sound",it).apply()}
     Toggle(tr("Вибрация","Vibration"),vibration) {vibration=it; prefs.edit().putBoolean("vibrate",it).apply()}
+}
+
+@Composable
+internal fun TypingDots() {
+    val animate = LocalOptions.current.animations
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(animate) {
+        if (animate) phase.animateTo(1f, infiniteRepeatable(tween(1000,easing=LinearEasing)))
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        repeat(3) { i ->
+            Box(Modifier.size(6.dp).graphicsLayer {
+                alpha = if (animate) .65f + .35f*sin(phase.value*6.28318f - i*1.6f) else 1f
+            }.background(MaterialTheme.colorScheme.primary,CircleShape))
+        }
+    }
 }

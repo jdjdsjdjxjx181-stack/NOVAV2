@@ -11,6 +11,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Visibility
+import com.nova.browser.briefing.Feed
+import com.nova.browser.briefing.Topic
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -182,7 +193,7 @@ fun NovaApp() {
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
     var connectionAssistantId by remember { mutableStateOf<String?>(null) }
-    var tabs by remember { mutableStateOf(listOf(BrowserTab())) }
+    var tabs by remember { mutableStateOf(listOf(BrowserTab(url = if (preferences.startPage == "search") BrowserUtils.homeUrl(preferences.searchEngine) else "about:blank"))) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     val webViews = remember { mutableStateMapOf<String, WebView>() }
     val progressByTab = remember { mutableStateMapOf<String, Int>() }
@@ -446,21 +457,23 @@ fun NovaApp() {
         when (page) {
             NovaPage.Browser -> {
                 val view = webViews[activeTabId]
-                if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else page = NovaPage.Yuki
+                if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else if (activeTab.url != "about:blank" && preferences.backHome) navigate("about:blank")
+                else (context as? android.app.Activity)?.moveTaskToBack(true)
             }
             else -> page = NovaPage.Browser
         }
     }
 
     val pageEntryProgress = remember { Animatable(1f) }
-    LaunchedEffect(page) {
+    LaunchedEffect(page, preferences.animations) {
+        if (!preferences.animations) { pageEntryProgress.snapTo(1f); return@LaunchedEffect }
         pageEntryProgress.snapTo(0.94f)
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
     val accent = colorFromHex(preferences.accentHex)
     val colors = if (preferences.theme == "light") {
         lightColorScheme(
-            primary = accent,
+            primary = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.39f),
             onPrimary = Color.White,
             secondary = Color(0xFF7752B9),
             background = Color(0xFFF6F1FF),
@@ -473,8 +486,8 @@ fun NovaApp() {
             onPrimary = Color(0xFF1C1232),
             secondary = Color(0xFFD4C2FF),
             background = Color(0xFF080619),
-            surface = Color(0xFF231947),
-            surfaceVariant = Color(0xFF31245D),
+            surface = Color(0xFF202036),
+            surfaceVariant = Color(0xFF303049),
             onSurface = Color(0xFFF7F2FF)
         )
     }
@@ -485,6 +498,9 @@ fun NovaApp() {
         listOf(Color(0xFF070616), Color(0xFF15133D), Color(0xFF0A0924))
     }
 
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalOptions provides preferences,
+        LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
     MaterialTheme(colorScheme = colors) {
         NovaGreeting {
             Scaffold(
@@ -502,11 +518,12 @@ fun NovaApp() {
                         )
                         .padding(innerPadding)
                 ) {
-                    WallpaperLayer(preferences.wallpaperUri, blurRadius = 4.dp)
+                    WallpaperLayer(preferences.wallpaperUri, blurRadius = 5.dp)
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
-                                listOf(Color(0x4D080612), Color(0x17080612), Color(0x55080612))
+                                if (preferences.theme == "light") listOf(Color(0xEFFFFBFF), Color(0xDDF4F1FF))
+                                else listOf(Color(0xB70C0D1C), Color(0xE00D0D1C), Color(0xF40B0C17))
                             )
                         )
                     )
@@ -516,7 +533,7 @@ fun NovaApp() {
                                 alpha = pageEntryProgress.value
                                 translationY = (1f - pageEntryProgress.value) * 18.dp.toPx()
                             }
-                            .scale(preferences.uiScale)
+                            .imePadding()
                     ) {
                         when (page) {
                             NovaPage.Browser -> BrowserPage(
@@ -524,6 +541,8 @@ fun NovaApp() {
                                 tabs = tabs,
                                 searchEngine = preferences.searchEngine,
                                 homeAssistant = activeAssistant,
+                                recent = if (preferences.saveHistory) history else emptyList(),
+                                update = ::updatePreferences,
                                 loadProgress = progressByTab[activeTab.id] ?: 0,
                                 reportProgress = { id, value -> if (id in webViews) progressByTab[id] = value },
                                 providerName = activeProvider,
@@ -543,8 +562,10 @@ fun NovaApp() {
                                 onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                                 onPageFinished = { tabId, url, title ->
                                     updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
-                                    store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
-                                    history = store.loadHistory()
+                                    if (preferences.saveHistory && tabs.any { it.id == tabId }) {
+                                        store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
+                                        history = store.loadHistory()
+                                    }
                                 },
                                 webViews = webViews,
                                 onBack = {
@@ -651,6 +672,15 @@ fun NovaApp() {
                                 SettingsPage(
                                     preferences = preferences,
                                     secrets = secrets,
+                                    yuki = yukiProfile,
+                                    saveYuki = ::saveAssistantProfile,
+                                    openAgents = { page = NovaPage.Assistants },
+                                    connect = { connectionAssistantId = it },
+                                    library = { page = NovaPage.Library },
+                                    open = ::navigate,
+                                    tabs = tabs,
+                                    closeTab = ::closeTab,
+                                    selectTab = { activeTabId = it; page = NovaPage.Browser },
                                     onPreferencesChange = ::updatePreferences,
                                     onPickWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
                                     onReset = {
@@ -687,6 +717,7 @@ fun NovaApp() {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -697,15 +728,15 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
             .animateContentSize(animationSpec = tween(180))
             .clip(RoundedCornerShape(24.dp))
             .border(1.dp, Color(0x66C6B4FF), RoundedCornerShape(24.dp)),
-        containerColor = Color(0xC8171238).copy(alpha = (panelAlpha + 0.22f).coerceIn(0.58f, 0.88f)),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
         tonalElevation = 0.dp
     ) {
         val items = listOf(
-            Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
-            Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
-            Triple(NovaPage.Library, "Библиотека", Icons.Filled.Bookmark),
-            Triple(NovaPage.Assistants, "Помощники", Icons.Filled.Favorite),
-            Triple(NovaPage.Settings, "Настройки", Icons.Filled.Settings)
+            Triple(NovaPage.Browser,tr("Поиск","Search"),Icons.Filled.Language),
+            Triple(NovaPage.Yuki,tr("Чат","Chat"),Icons.Filled.SmartToy),
+            Triple(NovaPage.Library,tr("Архив","Library"),Icons.Filled.Bookmark),
+            Triple(NovaPage.Assistants,tr("Агенты","Agents"),Icons.Filled.Favorite),
+            Triple(NovaPage.Settings,tr("Меню","Menu"),Icons.Filled.Settings)
         )
         items.forEach { (target, label, icon) ->
             val iconScale by animateFloatAsState(
@@ -717,21 +748,12 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                 selected = current == target,
                 onClick = { onSelect(target) },
                 icon = {
-                    when (target) {
-                        NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Yuki -> Image(
-                            painter = painterResource(R.drawable.yuki_avatar),
-                            contentDescription = label,
-                            modifier = Modifier.size(29.dp).offset(x = 2.dp, y = 3.dp).alpha(iconAlpha),
-                            contentScale = ContentScale.Fit
-                        )
-                        NovaPage.Library -> Icon(painter = painterResource(R.drawable.nav_bookmarks_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Settings -> Icon(painter = painterResource(R.drawable.nav_settings_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
-                        NovaPage.Assistants -> Icon(painter = painterResource(R.drawable.nav_assistants_nova), contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha), tint = Color.Unspecified)
-                        else -> Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp).alpha(iconAlpha))
-                    }
+                    if (target == NovaPage.Yuki)
+                        Image(painterResource(R.drawable.yuki_avatar),label,Modifier.size(30.dp).clip(CircleShape).alpha(iconAlpha))
+                    else Icon(icon,label,Modifier.size(23.dp).scale(iconScale).alpha(iconAlpha))
                 },
-                label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                alwaysShowLabel = false,
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
                 )
@@ -746,6 +768,8 @@ private fun BrowserPage(
     tabs: List<BrowserTab>,
     searchEngine: String,
     homeAssistant: AssistantProfile,
+    recent: List<HistoryEntry>,
+    update: (NovaPreferences) -> Unit,
     loadProgress: Int,
     reportProgress: (String, Int) -> Unit,
     providerName: String,
@@ -782,7 +806,7 @@ private fun BrowserPage(
             BrandMark(size = 34.dp)
             Column(Modifier.weight(1f)) {
                 Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                Text("$searchEngine  ·  Вкладок: ${tabs.size}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text("$searchEngine  ·  " + tr("Вкладок: ","Tabs: ") + tabs.size, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
             Box {
                 IconButton(onClick = { tabMenu = true }) {
@@ -864,204 +888,13 @@ private fun BrowserPage(
 
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-            shape = RoundedCornerShape((cornerRadius + 2).dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            color = Color.Transparent,
+            shape = RoundedCornerShape(if (tab.url == "about:blank") 0.dp else cornerRadius.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(25.dp)).clickable(onClick = onOpenAssistant)
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.nova_sakura_bg),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xF00D0922), Color(0xB421123D), Color(0x3028103D))
-                                )
-                            )
-                        )
-                        Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
-                            AssistantStageCharacter(homeAssistant, 168.dp, false, false)
-                        }
-                        Column(
-                            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.57f).padding(17.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                homeAssistant.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 29.sp,
-                                fontFamily = FontFamily.Cursive,
-                                fontStyle = FontStyle.Italic,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                if (homeAssistant.id == "yuki") "Я вовсе не ждала…" else "Открыть чат",
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 18.sp,
-                                fontFamily = FontFamily.Cursive,
-                                fontStyle = FontStyle.Italic,
-                                color = Color(0xFFE2D5FF)
-                            )
-                        }
-                        Surface(
-                            Modifier.align(Alignment.TopStart).padding(12.dp),
-                            color = Color(0x9E21164A),
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
-                        ) {
-                            Text(
-                                if (apiConnected) "✦  $providerName" else if (homeAssistant.apiEnabled) "Нет ключа" else "✦  Офлайн",
-                                Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    Surface(
-                        color = Color(0xBB171137),
-                        shape = RoundedCornerShape(21.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99B79AFF))
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Language, contentDescription = null, tint = Color(0xFFCAB6FF))
-                            OutlinedTextField(
-                                value = address,
-                                onValueChange = { address = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                placeholder = { Text("Поиск или адрес сайта", maxLines = 1, fontSize = 14.sp, color = Color(0xFFE0D9F9)) },
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = {
-                                    keyboard?.hide()
-                                    onAddressSubmit(address)
-                                }),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    cursorColor = Color(0xFFC2A5FF)
-                                )
-                            )
-                            IconButton(onClick = {
-                                keyboard?.hide()
-                                onAddressSubmit(address)
-                            }) { Icon(Icons.Filled.ArrowForward, contentDescription = "Перейти", tint = Color(0xFFD8C5FF)) }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "Чат" to Icons.Filled.SmartToy,
-                            "Тетрис" to Icons.Filled.SportsEsports,
-                            "Библиотека" to Icons.Filled.Bookmark
-                        ).forEachIndexed { index, item ->
-                            Surface(
-                                Modifier.weight(1f).clickable {
-                                    when (index) {
-                                        0 -> onOpenAssistant()
-                                        1 -> onOpenTetris()
-                                        else -> onOpenLibrary()
-                                    }
-                                },
-                                color = Color(0xA91A1640),
-                                shape = RoundedCornerShape(17.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
-                            ) {
-                                Column(
-                                    Modifier.padding(vertical = 11.dp, horizontal = 5.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(item.second, contentDescription = null, tint = Color(0xFFC4A9FF), modifier = Modifier.size(21.dp))
-                                    Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                                }
-                            }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Быстрый доступ", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text("Сайты", color = Color(0xFFBBA9E9), fontSize = 11.sp)
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                "DuckDuckGo" to ("https://duckduckgo.com" to "D"),
-                                "Bing" to ("https://www.bing.com" to "B"),
-                                "Wikipedia" to ("https://www.wikipedia.org" to "W"),
-                                "Google" to ("https://www.google.com" to "G"),
-                                "YouTube" to ("https://www.youtube.com" to "▶"),
-                                "Discord" to ("https://discord.com/app" to "◉"),
-                                "GitHub" to ("https://github.com" to "⌘")
-                            ).forEach { (label, item) ->
-                                Surface(
-                                    modifier = Modifier.width(78.dp).clickable { onQuickLink(item.first) },
-                                    color = Color(0xA91A1640),
-                                    shape = RoundedCornerShape(15.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
-                                ) {
-                                    Column(
-                                        Modifier.padding(vertical = 10.dp, horizontal = 3.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(item.second, color = Color(0xFFD7C6FF), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                        Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenConnection),
-                        color = Color(0xB41A1239),
-                        shape = RoundedCornerShape(19.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99AC8CFF))
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                Modifier.size(38.dp).clip(CircleShape).background(Color(0x664A38AA)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Tune, contentDescription = null, tint = Color(0xFFD5C2FF))
-                            }
-                            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("ИИ-провайдер", color = Color(0xFFBDADEB), fontSize = 10.sp)
-                                Text(providerName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(
-                                    if (apiConnected) "API включён" else if (homeAssistant.apiEnabled) "Добавь ключ" else "Офлайн · локальные фразы",
-                                    color = Color(0xFFD0C3F2),
-                                    fontSize = 10.sp
-                                )
-                            }
-                            Text("Сменить  →", color = Color(0xFFD7C4FF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                StartPage(homeAssistant,recent,apiConnected,providerName,update,onQuickLink,
+                    onOpenAssistant,onOpenLibrary,onOpenTetris,onOpenConnection)
             } else {
                 key(tab.id) {
                     AndroidView(
@@ -1103,6 +936,7 @@ private fun createWebView(
     onVisitedPage: (String, String) -> Unit,
     onProgressChanged: (Int) -> Unit
 ): WebView = WebView(context).apply {
+    installDownloads()
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.loadsImagesAutomatically = true
@@ -1288,7 +1122,7 @@ private fun YukiPage(
         if (itemCount > 0) chatListState.animateScrollToItem(itemCount - 1)
     }
 
-    val speakingNow = mouthOpen && assistant.mouthAnimationEnabled
+    val speakingNow = mouthOpen && assistant.mouthAnimationEnabled && LocalOptions.current.animations
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(180)),
@@ -1300,21 +1134,8 @@ private fun YukiPage(
             )
         ) {
             Box {
-                Image(
-                    painter = painterResource(R.drawable.nova_sakura_bg),
-                    contentDescription = null,
-                    modifier = Modifier.matchParentSize().alpha(0.28f),
-                    contentScale = ContentScale.Crop
-                )
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xD90C0820), Color(0x771A1340), Color(0x221A1238))
-                        )
-                    )
-                )
                 Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(start = 14.dp, end = 5.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(start = 14.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -1322,7 +1143,7 @@ private fun YukiPage(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        "NOVA · ЛИЧНЫЙ ПОМОЩНИК",
+                        tr("ЛИЧНЫЙ ПОМОЩНИК","PERSONAL ASSISTANT"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
@@ -1357,7 +1178,7 @@ private fun YukiPage(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Офлайн", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        if (validatingApi) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth = 2.dp)
                         Switch(
                             checked = apiEnabled,
                             onCheckedChange = onToggleApiMode,
@@ -1383,7 +1204,7 @@ private fun YukiPage(
                     }
                 }
                 Box(
-                    modifier = Modifier.size(112.dp),
+                    modifier = Modifier.size(94.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -1399,7 +1220,7 @@ private fun YukiPage(
                     )
                     AssistantStageCharacter(
                         assistant = assistant,
-                        size = 108.dp,
+                        size = 92.dp,
                         speaking = speakingNow,
                         mouthAnimationEnabled = assistant.mouthAnimationEnabled
                     )
@@ -1658,7 +1479,7 @@ private fun YukiPage(
 }
 
 @Composable
-private fun AssistantStageCharacter(
+internal fun AssistantStageCharacter(
     assistant: AssistantProfile,
     size: Dp,
     speaking: Boolean,
@@ -2003,8 +1824,8 @@ private fun AssistantsPage(
     if (showYukiLockNotice) {
         AlertDialog(
             onDismissRequest = { showYukiLockNotice = false },
-            title = { Text("Дурак! Ты что творишь?") },
-            text = { Text("Юки — встроенный помощник NOVA. Её характер, чиби-аватар и базовые параметры анимации закреплены и не редактируются. Создай отдельного агента для собственных настроек.") },
+            title = { Text("Юки · встроенный помощник") },
+            text = { Text("Характер Юки сохранён. Открой «Меню → Юки», чтобы изменить стиль ответов и анимацию.") },
             confirmButton = {
                 TextButton(onClick = { showYukiLockNotice = false }) { Text("Понял") }
             }
@@ -2441,6 +2262,15 @@ private fun AssistantEditorDialog(
 @Composable
 private fun SettingsPage(
     preferences: NovaPreferences,
+    yuki: AssistantProfile,
+    saveYuki: (AssistantProfile) -> Unit,
+    openAgents: () -> Unit,
+    connect: (String) -> Unit,
+    library: () -> Unit,
+    open: (String) -> Unit,
+    tabs: List<BrowserTab>,
+    closeTab: (String) -> Unit,
+    selectTab: (String) -> Unit,
     secrets: SecretsStore,
     onPreferencesChange: (NovaPreferences) -> Unit,
     onPickWallpaper: () -> Unit,
@@ -2454,7 +2284,7 @@ private fun SettingsPage(
     val validationMessages = remember { mutableStateMapOf<String, String>() }
     val checkingProviders = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
-    var engineMenu by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(preferences)
 
     fun validateProviderKey(provider: String, key: String, saveOnSuccess: Boolean = false) {
         if (key.isBlank()) {
@@ -2477,8 +2307,8 @@ private fun SettingsPage(
                 } else {
                     "Ключ действителен. Доступно моделей: ${models.size}."
                 }
-                if (provider == preferences.provider && preferences.model !in models) {
-                    onPreferencesChange(preferences.copy(model = models.first()))
+                if (provider == current.provider && current.model !in models) {
+                    onPreferencesChange(current.copy(model = models.first()))
                 }
             } catch (error: Exception) {
                 validationMessages[provider] = error.message ?: "Проверка ключа не прошла."
@@ -2495,31 +2325,125 @@ private fun SettingsPage(
         else -> "gemini-3.8-flash"
     }
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-        item {
-            Text("Настройки NOVA", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Внешний вид, поиск и подключение ИИ.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+    val p = preferences
+    val change = onPreferencesChange
+    val context = LocalContext.current
+    var section by remember { mutableStateOf(-1) }
+    var chooseCity by remember { mutableStateOf(false) }
+    var reset by remember { mutableStateOf(false) }
+    val sections = listOf(
+        tr("Основные","General") to Icons.Filled.Tune,
+        tr("Внешний вид","Appearance") to Icons.Filled.Palette,
+        tr("ИИ и помощники","AI and assistants") to Icons.Filled.SmartToy,
+        tr("Юки","Yuki") to Icons.Filled.Favorite,
+        tr("Браузер","Browser") to Icons.Filled.Language,
+        tr("Погода и новости","Weather and news") to Icons.Filled.CloudQueue,
+        tr("О приложении","About") to Icons.Filled.Info
+    )
+    val hints = listOf(
+        tr("Тема, язык и запуск","Theme, language and startup"),
+        tr("Цвета, виджеты и обои","Colors, widgets and wallpaper"),
+        tr("Профили, модели и ключи","Profiles, models and keys"),
+        tr("Стиль общения и движения","Style and motion"),
+        tr("Поиск, вкладки и приватность","Search, tabs and privacy"),
+        tr("Город, источники и обновление","City, sources and refresh"),
+        "NOVA · "+com.nova.browser.BuildConfig.VERSION_NAME
+    )
+    BackHandler(enabled=section>=0) { section=-1 }
+    if (chooseCity) CityDialog({chooseCity=false}) { change(p.withPlace(it)); chooseCity=false }
+    if (reset) AlertDialog(onDismissRequest={reset=false},title={Text(tr("Сбросить настройки?","Reset preferences?"))},
+        text={Text(tr("Ключи, история и профили сохранятся.","Keys, history and profiles will be kept."))},
+        confirmButton={TextButton({onReset();reset=false}){Text(tr("Сбросить","Reset"))}},
+        dismissButton={TextButton({reset=false}){Text(tr("Отмена","Cancel"))}})
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=8.dp)) {
+            if(section>=0) IconButton({section=-1}) { Icon(Icons.Filled.ArrowBack,tr("Назад","Back")) }
+            Text(sections.getOrNull(section)?.first ?: tr("Настройки","Settings"),fontWeight=FontWeight.Bold,fontSize=24.sp)
         }
-        item {
-            SettingsCard(title = "Поисковая система", icon = Icons.Filled.Language, panelAlpha = preferences.panelAlpha) {
-                Box {
-                    OutlinedButton(onClick = { engineMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${preferences.searchEngine}  ▾")
-                    }
-                    DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
-                        engines.forEach { engine ->
-                            DropdownMenuItem(text = { Text(engine) }, onClick = {
-                                onPreferencesChange(preferences.copy(searchEngine = engine))
-                                engineMenu = false
-                            })
+        key(section) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            when(section) {
+                -1 -> item {
+                    Pane {
+                        sections.forEachIndexed { index, pair ->
+                            if(index!=0) HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.09f))
+                            Line(pair.first,hints[index],pair.second,{section=index})
                         }
                     }
                 }
-                Text("Поиск запускается выбранной системой. Прямые адреса сайтов открываются напрямую.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                0 -> item {
+                    Pane {
+                        Choice(tr("Тема","Theme"),p.theme,listOf("dark" to tr("Тёмная","Dark"),"light" to tr("Светлая","Light"))) {change(p.copy(theme=it))}
+                        Choice(tr("Язык интерфейса","Interface language"),p.language,listOf("ru" to "Русский","en" to "English")) {change(p.copy(language=it))}
+                        Choice(tr("Стартовая страница","Start page"),p.startPage,listOf("nova" to "NOVA","search" to p.searchEngine)) {change(p.copy(startPage=it))}
+                        Toggle(tr("Возвращаться на главную после последней страницы","Return home after the last page"),p.backHome) {change(p.copy(backHome=it))}
+                        Line(tr("Сбросить настройки","Reset preferences"),icon=Icons.Filled.Refresh,onClick={reset=true})
+                    }
+                }
+                1 -> {
+                    item { Pane {
+                        Toggle(tr("Приветствие и переходы","Greeting and transitions"),p.animations){change(p.copy(animations=it))}
+                        Toggle(tr("Быстрые сайты","Quick sites"),p.showSites){change(p.copy(showSites=it))}
+                        Toggle(tr("Показывать погоду","Show weather"),p.showWeather){change(p.copy(showWeather=it))}
+                        Toggle(tr("Показывать новости","Show news"),p.showNews){change(p.copy(showNews=it))}
+                    } }
+        item {
+            SettingsCard(title = tr("Оформление","Appearance"), icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
+                Text("Акцентный цвет")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(colorFromHex(hex))
+                                .border(if (preferences.accentHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран цвет", tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+                SliderLine(
+                    "Прозрачность панелей",
+                    1f - preferences.panelAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(panelAlpha = 1f - it)) },
+                    display = "${((1f - preferences.panelAlpha) * 100).toInt()}%"
+                )
+                SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
+                SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
+                SliderLine(
+                    "Прозрачность иконок",
+                    1f - preferences.iconAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(iconAlpha = 1f - it)) },
+                    display = "${((1f - preferences.iconAlpha) * 100).toInt()}%"
+                )
             }
         }
         item {
-            SettingsCard(title = "ИИ по умолчанию", icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("Обои","Wallpaper"), icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
+                Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onPickWallpaper,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
+                        )
+                    ) { Text("Выбрать из галереи") }
+                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text("Убрать") }
+                }
+                if (preferences.wallpaperUri != null) Text("Обои установлены", color = Color(0xFF8FE1B1), fontSize = 11.sp)
+            }
+        }
+
+                }
+                2 -> {
+                    item { Pane {
+                        Line(tr("Помощники","Assistants"),tr("Выбрать или создать профиль","Choose or create a profile"),Icons.Filled.SmartToy,openAgents)
+                        Line(tr("Подключение текущего помощника","Current assistant connection"),tr("Ключ, провайдер и модель","Key, provider and model"),Icons.Filled.Tune,{connect(p.assistantId)})
+                    } }
+        item {
+            SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
                 Text("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 Text("Провайдер по умолчанию", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -2569,9 +2493,9 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = "API-ключи", icon = Icons.Filled.Tune, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("API-ключи","API keys"), icon = Icons.Filled.Tune, panelAlpha = preferences.panelAlpha) {
                 Text("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                providers.forEach { provider ->
+                providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
                     val saved = savedKeyState[provider] ?: secrets.has(provider)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2589,7 +2513,7 @@ private fun SettingsPage(
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Button(
                                 onClick = { validateProviderKey(provider, draft, saveOnSuccess = true) },
                                 enabled = draft.isNotBlank() && checkingProviders[provider] != true,
@@ -2621,102 +2545,69 @@ private fun SettingsPage(
                 }
             }
         }
-        item {
-            SettingsCard(title = "Оформление", icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
-                Text("Тема")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("dark" to "Тёмная", "light" to "Светлая").forEach { (value, label) ->
-                        FilterChip(selected = preferences.theme == value, onClick = { onPreferencesChange(preferences.copy(theme = value)) }, label = { Text(label) })
+
+                }
+                3 -> item { Pane {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        AssistantStageCharacter(yuki,96.dp,false,false)
+                        Text(tr("Юки · цундере","Yuki · tsundere"),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                    }
+                    Text(yuki.personality,style=MaterialTheme.typography.bodyMedium)
+                    var draft by remember(yuki.style) { mutableStateOf(yuki.style) }
+                    OutlinedTextField(draft,{ draft=it },Modifier.fillMaxWidth(),label={Text(tr("Стиль общения","Conversation style"))},maxLines=5)
+                    TextButton({saveYuki(yuki.copy(style=draft.trim()))},enabled=draft.isNotBlank() && draft!=yuki.style) {Text(tr("Сохранить стиль","Save style"))}
+                    Toggle(tr("Движения Юки","Yuki motion"),p.yukiMotion){change(p.copy(yukiMotion=it))}
+                    Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}
+                    SliderLine(tr("Темп печати","Typing speed"),yuki.typingSpeedMs.toFloat(),10f..70f,{saveYuki(yuki.copy(typingSpeedMs=it.toInt()))},"${yuki.typingSpeedMs} ms")
+                    Line(tr("Подключение Юки","Yuki connection"),yuki.provider,Icons.Filled.Tune,{connect("yuki")})
+                } }
+                4 -> {
+                    item { Pane {
+                        Choice(tr("Поисковая система","Search engine"),p.searchEngine,engines.map { it to it }) {change(p.copy(searchEngine=it))}
+                        Toggle(tr("Сохранять историю","Save browsing history"),p.saveHistory){change(p.copy(saveHistory=it))}
+                        Line(tr("История и закладки","History and bookmarks"),icon=Icons.Filled.History,onClick=library)
+                        Line(tr("Загрузки","Downloads"),icon=Icons.Filled.Download,onClick={context.openDownloads()})
+                    } }
+                    item { Text(tr("Открытые вкладки","Open tabs"),fontWeight=FontWeight.Bold) }
+                    items(tabs,key={it.id}) { tab ->
+                        Pane { Line(tab.title,icon=Icons.Filled.Tab,onClick={selectTab(tab.id)}) {
+                            IconButton({closeTab(tab.id)}) {Icon(Icons.Filled.Close,tr("Закрыть вкладку","Close tab"))}
+                        } }
                     }
                 }
-                Text("Акцентный цвет")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(colorFromHex(hex))
-                                .border(if (preferences.accentHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран цвет", tint = Color.White, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-                SliderLine(
-                    "Прозрачность панелей",
-                    1f - preferences.panelAlpha,
-                    0f..0.95f,
-                    onChange = { onPreferencesChange(preferences.copy(panelAlpha = 1f - it)) },
-                    display = "${((1f - preferences.panelAlpha) * 100).toInt()}%"
-                )
-                SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
-                SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
-                SliderLine(
-                    "Прозрачность иконок",
-                    1f - preferences.iconAlpha,
-                    0f..0.95f,
-                    onChange = { onPreferencesChange(preferences.copy(iconAlpha = 1f - it)) },
-                    display = "${((1f - preferences.iconAlpha) * 100).toInt()}%"
-                )
+                5 -> item { Pane {
+                    Line(tr("Город","City"),p.locationName.ifBlank {tr("Выбрать","Choose")},Icons.Filled.MyLocation,{chooseCity=true})
+                    if(p.locationName.isNotBlank()) TextButton({change(p.copy(locationName="",latitude=0.0,longitude=0.0))}) {Text(tr("Забыть место","Forget location"))}
+                    Line("Open-Meteo",tr("Источник прогноза","Weather source"),Icons.Filled.CloudQueue,{open("https://open-meteo.com/")})
+                    Choice(tr("Источники новостей","News sources"),p.newsSource,listOf("ALL" to tr("Все","All"))+Feed.entries.map{it.name to it.label}) {change(p.copy(newsSource=it))}
+                    Choice(tr("Категория","Topic"),p.newsTopic,Topic.entries.map { it.name to if(p.language=="en") it.en else it.ru }) {change(p.copy(newsTopic=it))}
+                    Choice(tr("Обновлять на главной","Refresh on home"),p.refreshMinutes.toString(),listOf(15,30,60,180).map{it.toString() to "$it "+tr("мин","min")}) {change(p.copy(refreshMinutes=it.toInt()))}
+                    Text(tr("Обновление идёт, пока главная открыта. Новости старше 24 часов скрываются.","Updates run while Home is open. Stories expire after 24 hours."),style=MaterialTheme.typography.bodySmall)
+                } }
+                6 -> item { Pane {
+                    Text("NOVA "+com.nova.browser.BuildConfig.VERSION_NAME,style=MaterialTheme.typography.headlineSmall)
+                    Text("Kotlin · Jetpack Compose · Android WebView")
+                    Line(tr("Проверить обновления","Check updates"),tr("Открыть выпуски на GitHub","Open GitHub releases"),Icons.Filled.OpenInNew,
+                        {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/releases")})
+                    Line(tr("Сборки Android","Android builds"),"GitHub Actions",Icons.Filled.OpenInNew,
+                        {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/actions")})
+                } }
             }
         }
-        item {
-            SettingsCard(title = "Обои", icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
-                Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onPickWallpaper,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
-                        )
-                    ) { Text("Выбрать из галереи") }
-                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text("Убрать") }
-                }
-                if (preferences.wallpaperUri != null) Text("Обои установлены", color = Color(0xFF8FE1B1), fontSize = 11.sp)
-            }
-        }
-        item {
-            SettingsCard(title = "Сброс", icon = Icons.Filled.Refresh, panelAlpha = preferences.panelAlpha) {
-                Text("Вернуть оформление и параметры поиска к исходным. Сохранённые API-ключи не удаляются.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                OutlinedButton(onClick = onReset) { Text("Сбросить настройки") }
-            }
-        }
-        item {
-            Text("NOVA 1.0.0 · Android 8–16 · Kotlin + Compose + WebView", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun SettingsCard(title: String, icon: ImageVector, panelAlpha: Float, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = Modifier.animateContentSize(animationSpec = tween(200)),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-        shape = RoundedCornerShape(21.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x55D2C1FF))
-    ) {
-        Box {
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.075f), Color.Transparent, Color(0x16100B2A))
-                    )
-                )
-            )
-            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(31.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x665F42AA)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(icon, contentDescription = null, tint = Color(0xFFD8C5FF), modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(9.dp))
-                    Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-                content()
+private fun SettingsCard(title:String, icon:ImageVector, panelAlpha:Float, content:@Composable ColumnScope.()->Unit) {
+    Surface(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.surface.copy(alpha=panelAlpha.coerceIn(.75f,1f)),
+        shape=RoundedCornerShape(LocalOptions.current.cornerRadius.dp)) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(icon,null,tint=MaterialTheme.colorScheme.primary)
+                Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
             }
+            content()
         }
     }
 }

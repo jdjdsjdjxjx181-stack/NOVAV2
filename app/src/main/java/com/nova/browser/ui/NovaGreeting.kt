@@ -33,7 +33,8 @@ import androidx.core.graphics.PathParser
 
 @Composable
 internal fun NovaGreeting(content: @Composable () -> Unit) {
-    var visible by rememberSaveable { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
+    val enabled = LocalOptions.current.animations
+    var visible by rememberSaveable { mutableStateOf(enabled && ValueAnimator.areAnimatorsEnabled()) }
     val ink = remember { Animatable(0f) }
     val reveal = remember { Animatable(0f) }
     // Keep the content at the same composition position throughout the entrance.

@@ -23,8 +23,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun YukiChibiModel(size: Dp, speaking: Boolean, mouthAnimationEnabled: Boolean) {
-    val animate = ValueAnimator.areAnimatorsEnabled()
-    val onStage = size >= 100.dp && animate
+    val animate = LocalOptions.current.animations && LocalOptions.current.yukiMotion && ValueAnimator.areAnimatorsEnabled()
+    val onStage = size >= 76.dp && animate
     val breath = remember { Animatable(0f) }
     val ear = remember { Animatable(0f) }
     val tail = remember { Animatable(0f) }

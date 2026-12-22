@@ -40,7 +40,9 @@ internal fun UriAvatar(
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                decodeSampledImage(context, uri, 512)
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    BitmapFactory.decodeStream(input)?.asImageBitmap()
+                }
             }.getOrNull()
         }
     }
@@ -61,21 +63,4 @@ internal fun UriAvatar(
             )
         }
     }
-}
-
-internal fun decodeSampledImage(context: android.content.Context, uri: String, limit: Int): ImageBitmap? {
-    val source = Uri.parse(uri)
-    if (source.scheme != "content") return null
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    fun decode() = context.contentResolver.openInputStream(source)?.use {
-        BitmapFactory.decodeStream(it, null, options)
-    }
-    decode()
-    if (options.outWidth <= 0 || options.outHeight <= 0) return null
-    val edge = maxOf(options.outWidth, options.outHeight)
-    while (edge / options.inSampleSize.coerceAtLeast(1) > limit) {
-        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-    }
-    options.inJustDecodeBounds = false
-    return decode()?.asImageBitmap()
 }

@@ -14,29 +14,17 @@ object OfflineAssistantReplies {
             .replace(Regex("\\s+"), " ")
             .trim()
         val words = text.split(' ').filter(String::isNotBlank).toSet()
-        val isYuki = assistant.id == "yuki"
+        val isYuki = assistant.id == "yuki" || assistant.isBuiltIn ||
+            assistant.personality.contains("цундер", ignoreCase = true) ||
+            assistant.style.contains("сарказ", ignoreCase = true)
         val name = assistant.name.ifBlank { "Помощник" }
 
         fun hasAny(vararg phrases: String): Boolean = phrases.any { phrase ->
-            if (' ' in phrase) " $text ".contains(" $phrase ") else phrase in words
+            if (' ' in phrase) text.contains(phrase) else phrase in words
         }
         fun pick(options: List<String>): String = options[(text.length + assistant.id.length) % options.size]
 
         return when {
-            hasAny("мне грустно", "тяжелый день", "устал", "устала", "я расстроен", "мне одиноко") -> {
-                if (isYuki) "Эй… Отложи дела на минутку. Я побуду рядом. И не спорь, ладно?"
-                else "$name: Жаль, что тебе сейчас тяжело. Дай себе немного времени на отдых."
-            }
-            hasAny("ты милая", "ты классная", "ты красивая", "люблю тебя") -> {
-                if (isYuki) "Ч-что? Я не краснею! Это подсветка наушников… Спасибо."
-                else "$name: Спасибо, мне приятно!"
-            }
-            hasAny("ответ на загадку") -> "Яма. Чем больше земли вынимаешь, тем больше яма."
-            hasAny("загадку", "загадка") -> {
-                if (isYuki) "Чем больше из неё берёшь, тем больше она становится. Не подглядывай! Напиши «ответ на загадку»."
-                else "$name: Что становится больше, когда из него берут землю? Напиши «ответ на загадку»."
-            }
-
             hasAny("доброе утро", "добрый день", "добрый вечер", "привет", "здравствуй", "хай") ||
                 words.any { it in setOf("ку", "здарова", "hello", "hi") } -> {
                 if (isYuki) pick(

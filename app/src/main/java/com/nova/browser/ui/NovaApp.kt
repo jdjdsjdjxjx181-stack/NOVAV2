@@ -185,7 +185,7 @@ import com.nova.browser.security.SecretsStore
 import java.util.UUID
 
 private enum class NovaPage(val title: String) {
-    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки"), Tetris("Тетрис")
+    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки"), Tetris("Тетрис"), CompanionRoom("Юки"), Cups("Кружки")
 }
 
 @Composable
@@ -326,8 +326,9 @@ fun NovaApp() {
 
         requests[assistantId] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val reply = if (!targetAssistant.apiEnabled) {
-                    OfflineAssistantReplies.reply(targetAssistant, message)
+                val reply = if (!targetAssistant.apiEnabled || (assistantId=="yuki" && CompanionLines.isJoke(message))) {
+                    delay(kotlin.random.Random.nextLong(500,1501))
+                    CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
                 } else {
                     val apiKey = secrets.read(provider, assistantId)?.takeIf { it.isNotBlank() }
                         ?: throw IllegalStateException("API-режим включён, но ключ для $provider не найден. Добавь и проверь ключ в настройках или переключись в офлайн-режим.")
@@ -391,8 +392,14 @@ fun NovaApp() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                chatErrors[assistantId] = error.message
-                    ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
+                val reason = error.message ?: "Не удалось получить ответ от ИИ."
+                if (assistantId=="yuki" && streamingAssistantTexts[assistantId].isNullOrBlank()) {
+                    val local = CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
+                    val result = updatedMessages + ChatMessage("assistant",local)
+                    assistantChats[assistantId] = result
+                    store.saveChat(assistantId,result)
+                    chatErrors[assistantId] = "Локальный ответ · $reason"
+                } else chatErrors[assistantId] = reason
             } finally {
                 if (streamingAssistantTexts[assistantId].isNullOrBlank()) {
                     streamingAssistantTexts.remove(assistantId)
@@ -584,6 +591,12 @@ fun NovaApp() {
                                 onHome = { navigate("about:blank") },
                                 onReload = { webViews[activeTabId]?.reload() }
                             )
+                            NovaPage.CompanionRoom -> CompanionPage(chat={
+                                ensureAssistantChat("yuki")
+                                updatePreferences(preferences.copy(assistantId="yuki"))
+                                page=NovaPage.Yuki
+                            }, game={page=NovaPage.Cups})
+                            NovaPage.Cups -> CupsPage()
                             NovaPage.Yuki -> YukiPage(
                                 assistant = activeAssistant,
                                 panelAlpha = preferences.panelAlpha,
@@ -623,6 +636,7 @@ fun NovaApp() {
                             NovaPage.Library -> LibraryPage(
                                 history = history,
                                 games = { page = NovaPage.Tetris },
+                                cups = { page = NovaPage.Cups },
                                 bookmarks = bookmarks,
                                 panelAlpha = preferences.panelAlpha,
                                 onOpen = ::navigate,
@@ -745,7 +759,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
         val items = listOf(
             Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
             Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
-            Triple(NovaPage.Assistants,tr("Агенты","Agents"),NovaIcons.Favorite),
+            Triple(NovaPage.CompanionRoom,tr("Юки","Yuki"),NovaIcons.Favorite),
             Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
             Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
         )
@@ -1101,6 +1115,10 @@ private fun YukiPage(
     onLocalPhrase: () -> Unit
 ) {
     var input by remember(assistant.id) { mutableStateOf("") }
+    val voiceContext = LocalContext.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = it }
+    }
     var mouthOpen by remember(assistant.id) { mutableStateOf(false) }
     var activeTypewriterKey by remember(assistant.id) { mutableStateOf<String?>(null) }
     var showReplyColorDialog by remember(assistant.id) { mutableStateOf(false) }
@@ -1408,6 +1426,12 @@ private fun YukiPage(
         }
 
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            if (assistant.id=="yuki") {
+                TextButton(onClick={onSend("Расскажи анекдот")},enabled=!sending,modifier=Modifier.height(48.dp)) {
+                    Text(if (messages.lastOrNull { it.role=="user" }?.text=="Расскажи анекдот") tr("Ещё","Another") else tr("Анекдот","Joke"))
+                }
+                TextButton(onClick={onSend("Расскажи что-нибудь")},enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Расскажи","Story")) }
+            }
             TextButton(onClick=agents,modifier=Modifier.height(48.dp)) { Text(tr("Помощники","Assistants")) }
             TextButton(onClick=onLocalPhrase,enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Фраза","Phrase")) }
         }
@@ -1417,6 +1441,12 @@ private fun YukiPage(
             shape = RoundedCornerShape(20.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick={
+                    runCatching {
+                        voice.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+                    }.onFailure { android.widget.Toast.makeText(voiceContext,"Голосовой ввод недоступен",0).show() }
+                }) { Icon(NovaIcons.Mic,tr("Голосовой ввод","Voice input")) }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
@@ -1706,6 +1736,7 @@ private fun StreamingQueueText(
 @Composable
 private fun LibraryPage(
     games: () -> Unit,
+    cups: () -> Unit,
     history: List<HistoryEntry>,
     bookmarks: List<Bookmark>,
     panelAlpha: Float,
@@ -1718,6 +1749,7 @@ private fun LibraryPage(
         Text(tr("Библиотека","Library"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         val libraryContext = LocalContext.current
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick=cups,modifier=Modifier.height(48.dp)) { Text(tr("Кружки","Cups")) }
             OutlinedButton(onClick=games,modifier=Modifier.height(48.dp)) { Text(tr("Тетрис","Tetris")) }
             OutlinedButton(onClick={libraryContext.openDownloads()},modifier=Modifier.height(48.dp)) { Text(tr("Загрузки","Downloads")) }
         }
@@ -2517,6 +2549,7 @@ private fun SettingsPage(
                     var draft by remember(yuki.style) { mutableStateOf(yuki.style) }
                     OutlinedTextField(draft,{ draft=it },Modifier.fillMaxWidth(),label={Text(tr("Стиль общения","Conversation style"))},maxLines=5)
                     TextButton({saveYuki(yuki.copy(style=draft.trim()))},enabled=draft.isNotBlank() && draft!=yuki.style) {Text(tr("Сохранить стиль","Save style"))}
+                    CompanionOptions()
                     Toggle(tr("Движения Юки","Yuki motion"),p.yukiMotion){change(p.copy(yukiMotion=it))}
                     Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}
                     SliderLine(tr("Темп печати","Typing speed"),yuki.typingSpeedMs.toFloat(),10f..70f,{saveYuki(yuki.copy(typingSpeedMs=it.toInt()))},"${yuki.typingSpeedMs} ms")

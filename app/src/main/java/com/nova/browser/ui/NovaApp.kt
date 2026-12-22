@@ -344,7 +344,7 @@ fun NovaApp() {
                             model = model,
                             apiKey = apiKey,
                             systemPrompt = systemPrompt,
-                            previousMessages = previous.takeLast(16).map { it.role to it.text },
+                            previousMessages = previous.filterNot { it.localArchive }.takeLast(16).map { it.role to it.text },
                             userMessage = message
                         ) { chunk ->
                             coroutineContext.ensureActive()
@@ -373,7 +373,7 @@ fun NovaApp() {
                             model = model,
                             apiKey = apiKey,
                             systemPrompt = systemPrompt,
-                            previousMessages = previous.takeLast(16).map { it.role to it.text },
+                            previousMessages = previous.filterNot { it.localArchive }.takeLast(16).map { it.role to it.text },
                             userMessage = message
                         ) else throw streamError
                     }
@@ -483,7 +483,8 @@ fun NovaApp() {
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
     val accent = colorFromHex(preferences.accentHex)
-    val colors = if (preferences.theme == "light") {
+    val light = preferences.theme=="light" || (preferences.theme=="auto" && !androidx.compose.foundation.isSystemInDarkTheme())
+    val colors = if (light) {
         lightColorScheme(
             primary = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.39f),
             onPrimary = Color.White,
@@ -504,7 +505,7 @@ fun NovaApp() {
         )
     }
 
-    val backgroundGradient = if (preferences.theme == "light") {
+    val backgroundGradient = if (light) {
         listOf(Color(0xFFEEF2FF), Color(0xFFF7F0FF), Color(0xFFE8F6FF))
     } else {
         listOf(Color(0xFF0F1220), Color(0xFF171B30), Color(0xFF1A1D2E))
@@ -537,7 +538,7 @@ fun NovaApp() {
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
-                                if (preferences.theme == "light") listOf(Color(0xEFFFFBFF), Color(0xDDF4F1FF))
+                                if (light) listOf(Color(0xEFFFFBFF), Color(0xDDF4F1FF))
                                 else listOf(Color(0xB70C0D1C), Color(0xE00D0D1C), Color(0xF40B0C17))
                             )
                         )
@@ -695,6 +696,25 @@ fun NovaApp() {
                                     }
                                 }
                                 SettingsPage(
+                                    importBackup = { backup, replace ->
+                                        if ("yuki" in sendingAssistantIds) false else {
+                                            val merged = backup.merge(assistantChats["yuki"] ?: store.loadChat("yuki"))
+                                            store.saveChat("yuki",merged)
+                                            assistantChats["yuki"] = merged
+                                            val cp = context.companionPrefs()
+                                            val edit = cp.edit()
+                                            for ((key,value) in mapOf("pets" to backup.pets, "points" to backup.score.points,
+                                                "streak" to backup.score.streak,"best" to backup.score.best))
+                                                edit.putInt(key,maxOf(cp.getInt(key,0),value))
+                                            if (replace) {
+                                                edit.putString("name",backup.name).putBoolean("sound",backup.sound)
+                                                    .putBoolean("vibrate",backup.vibrate).putInt("level",backup.level)
+                                                updatePreferences(preferences.copy(theme=backup.theme))
+                                            }
+                                            edit.apply()
+                                            true
+                                        }
+                                    },
                                     preferences = preferences,
                                     secrets = secrets,
                                     yuki = yukiProfile,
@@ -777,7 +797,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                         tint = if (current == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.75f))
                 },
                 label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                alwaysShowLabel = true,
+                alwaysShowLabel = false,
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
                 )
@@ -2284,6 +2304,7 @@ private fun AssistantEditorDialog(
 
 @Composable
 private fun SettingsPage(
+    importBackup: (YukiBackup,Boolean)->Boolean,
     preferences: NovaPreferences,
     yuki: AssistantProfile,
     saveYuki: (AssistantProfile) -> Unit,
@@ -2392,7 +2413,7 @@ private fun SettingsPage(
                 }
                 0 -> item {
                     Pane {
-                        Choice(tr("Тема","Theme"),p.theme,listOf("dark" to tr("Тёмная","Dark"),"light" to tr("Светлая","Light"))) {change(p.copy(theme=it))}
+                        Choice(tr("Тема","Theme"),p.theme,listOf("dark" to tr("Тёмная","Dark"),"light" to tr("Светлая","Light"),"auto" to tr("Системная","System"))) {change(p.copy(theme=it))}
                         Choice(tr("Язык интерфейса","Interface language"),p.language,listOf("ru" to "Русский","en" to "English")) {change(p.copy(language=it))}
                         Choice(tr("Стартовая страница","Start page"),p.startPage,listOf("nova" to "NOVA","search" to p.searchEngine)) {change(p.copy(startPage=it))}
                         Toggle(tr("Возвращаться на главную после последней страницы","Return home after the last page"),p.backHome) {change(p.copy(backHome=it))}
@@ -2549,6 +2570,7 @@ private fun SettingsPage(
                     var draft by remember(yuki.style) { mutableStateOf(yuki.style) }
                     OutlinedTextField(draft,{ draft=it },Modifier.fillMaxWidth(),label={Text(tr("Стиль общения","Conversation style"))},maxLines=5)
                     TextButton({saveYuki(yuki.copy(style=draft.trim()))},enabled=draft.isNotBlank() && draft!=yuki.style) {Text(tr("Сохранить стиль","Save style"))}
+                    ImportYuki(importBackup)
                     CompanionOptions()
                     Toggle(tr("Движения Юки","Yuki motion"),p.yukiMotion){change(p.copy(yukiMotion=it))}
                     Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}

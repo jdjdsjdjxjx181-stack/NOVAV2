@@ -52,7 +52,8 @@ data class Bookmark(
 data class ChatMessage(
     val role: String,
     val text: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val localArchive: Boolean = false
 )
 
 data class AssistantProfile(

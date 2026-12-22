@@ -26,6 +26,17 @@ class AndroidInterfaceTest {
         }
     }
 
+    @Test fun companionAndGame() {
+        start(1f)
+        compose.onNodeWithContentDescription("Юки").performClick()
+        compose.onNodeWithText("Погладить",substring=true).performScrollTo().performClick()
+        compose.onNodeWithText("Погладить · 1",substring=true).assertExists()
+        compose.onNodeWithText("Кружки").performScrollTo().performClick()
+        compose.onNodeWithText("Где шарик?").assertExists()
+        compose.onNodeWithContentDescription("Поиск").performClick()
+        compose.onNodeWithText("Поиск или адрес сайта").assertExists()
+    }
+
     @Test fun cityPicker() {
         start(1f)
         compose.onNodeWithText("Поиск или адрес сайта").assertIsDisplayed()

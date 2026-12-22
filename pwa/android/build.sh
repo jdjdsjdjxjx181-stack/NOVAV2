@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 : "${ANDROID_HOME:?}" "${NOVA_KEYSTORE:?}" "${NOVA_PASS:?}"
 bt=${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}
 jar=${ANDROID_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}
-out=${APK_OUTPUT:-$PWD/NOVA-Yuki-1.1.0.apk}
+out=${APK_OUTPUT:-$PWD/NOVA-Yuki-1.1.1.apk}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{classes,res/drawable-nodpi}

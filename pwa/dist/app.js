@@ -410,7 +410,7 @@ window.addEventListener("appinstalled", () => {
 });
 if (native) {
   $("install").hidden = true;
-  $("cache").textContent = "NOVA · Юки 1.1.0 · Всё для офлайн-режима уже в приложении.";
+  $("cache").textContent = "NOVA · Юки 1.1.1 · Всё для офлайн-режима уже в приложении.";
 } else if ("serviceWorker" in navigator) {
   navigator.serviceWorker
     .register("./sw.js")
@@ -423,3 +423,18 @@ if (native) {
     });
 } else
   $("cache").textContent = "Этому браузеру нужен HTTPS для офлайн-запуска.";
+
+$("backup").onclick = () => {
+  const snapshot = JSON.stringify({
+    format: "nova-yuki-1", history: messages,
+    name: get("name",""), theme: get("theme","auto"),
+    pets: get("pets",0), stats: get("stats",{points:0,streak:0,best:0}),
+    level: get("level",1), sound: get("sound",true), vibrate: get("vibrate",true)
+  });
+  if (native) return native.exportData(snapshot);
+  const a = document.createElement("a");
+  a.download = "NOVA-Yuki.json";
+  a.href = URL.createObjectURL(new Blob([snapshot],{type:"application/json"}));
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href),30000);
+};

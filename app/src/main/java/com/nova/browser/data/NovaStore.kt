@@ -151,6 +151,7 @@ class NovaStore(context: Context) {
                     ChatMessage(
                         role = item.optString("role", "assistant"),
                         text = item.optString("text"),
+                        localArchive = item.optBoolean("localArchive",false),
                         createdAt = item.optLong("createdAt", System.currentTimeMillis())
                     )
                 }.getOrNull()
@@ -163,8 +164,8 @@ class NovaStore(context: Context) {
     fun loadChat(): List<ChatMessage> = loadChat("yuki")
 
     fun saveChat(assistantId: String, messages: List<ChatMessage>) {
-        writeArray(chatKey(assistantId), messages.takeLast(250).map {
-            JSONObject().put("role", it.role).put("text", it.text).put("createdAt", it.createdAt)
+        writeArray(chatKey(assistantId), messages.map {
+            JSONObject().put("role", it.role).put("text", it.text).put("localArchive",it.localArchive).put("createdAt", it.createdAt)
         })
     }
 

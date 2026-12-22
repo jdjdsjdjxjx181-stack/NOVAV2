@@ -75,7 +75,22 @@ public final class YukiActivity extends Activity {
         web.loadUrl("https://" + HOST + "/index.html");
     }
 
+    private String pendingExport;
     public final class Controls {
+        @JavascriptInterface public void exportData(String data) {
+            runOnUiThread(() -> {
+                if (pendingExport != null) return;
+                pendingExport = data;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE,"NOVA-Yuki.json"), 2);
+                } catch (ActivityNotFoundException e) {
+                    pendingExport = null;
+                    android.widget.Toast.makeText(YukiActivity.this,"Нет приложения для сохранения",0).show();
+                }
+            });
+        }
         @JavascriptInterface public void pulse() {
             Vibrator motor = getSystemService(Vibrator.class);
             if (motor != null && motor.hasVibrator())
@@ -96,6 +111,20 @@ public final class YukiActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == 2) {
+            String body = pendingExport;
+            pendingExport = null;
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                if (body == null || out == null) throw new IOException();
+                out.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.flush();
+                android.widget.Toast.makeText(this,"Экспорт сохранён",0).show();
+            } catch (IOException | SecurityException e) {
+                android.widget.Toast.makeText(this,"Повтори экспорт",0).show();
+            }
+            return;
+        }
         if (request != 1 || result != RESULT_OK || data == null) return;
         List<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (words != null && !words.isEmpty())

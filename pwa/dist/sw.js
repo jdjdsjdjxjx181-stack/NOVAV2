@@ -1,4 +1,4 @@
-const CACHE = "nova-yuki-shell-v2";
+const CACHE = "nova-yuki-shell-v3";
 const root = new URL("./", self.location.href);
 const files = [
   "./",

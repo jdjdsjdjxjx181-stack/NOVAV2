@@ -167,9 +167,9 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit) {
 @Composable
 internal fun CompanionOptions() {
     val prefs=LocalContext.current.companionPrefs()
-    var sound by remember { mutableStateOf(prefs.getBoolean("sound",true)) }
-    var vibration by remember { mutableStateOf(prefs.getBoolean("vibrate",true)) }
-    var name by remember { mutableStateOf(prefs.getString("name","").orEmpty()) }
+    var sound by remember(prefs.getBoolean("sound",true)) { mutableStateOf(prefs.getBoolean("sound",true)) }
+    var vibration by remember(prefs.getBoolean("vibrate",true)) { mutableStateOf(prefs.getBoolean("vibrate",true)) }
+    var name by remember(prefs.getString("name","")) { mutableStateOf(prefs.getString("name","").orEmpty()) }
     OutlinedTextField(name,{name=it.take(40); prefs.edit().putString("name",name).apply()},
         label={Text(tr("Как тебя называть?","Your name"))},singleLine=true,modifier=Modifier.fillMaxWidth())
     Toggle(tr("Звук Юки","Yuki sound"),sound) {sound=it; prefs.edit().putBoolean("sound",it).apply()}

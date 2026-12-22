@@ -119,10 +119,10 @@ test("offline shell precaches all assets and ignores API POST", async () => {
     Request,
     caches: {
       open: async (name) => {
-        assert.equal(name, "nova-yuki-shell-v2");
+        assert.equal(name, "nova-yuki-shell-v3");
         return cache;
       },
-      keys: async () => ["nova-yuki-shell-v1", "nova-yuki-shell-v2", "unrelated"],
+      keys: async () => ["nova-yuki-shell-v1", "nova-yuki-shell-v2", "nova-yuki-shell-v3", "unrelated"],
       delete: async (key) => removed.push(key),
     },
     fetch: () => {
@@ -163,7 +163,7 @@ test("offline shell precaches all assets and ignores API POST", async () => {
     respondWith: () => assert.fail(),
   });
   const manifest = JSON.parse(read("dist/manifest.json"));
-  assert.deepEqual(removed, ["nova-yuki-shell-v1"]);
+  assert.deepEqual(removed, ["nova-yuki-shell-v1", "nova-yuki-shell-v2"]);
   assert.equal(manifest.orientation, "any");
   assert.equal(manifest.display, "standalone");
   for (const i of manifest.icons) {

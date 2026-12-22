@@ -146,6 +146,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.nova.browser.R
@@ -181,6 +185,17 @@ fun NovaApp() {
     var tabs by remember { mutableStateOf(listOf(BrowserTab())) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     val webViews = remember { mutableStateMapOf<String, WebView>() }
+    val progressByTab = remember { mutableStateMapOf<String, Int>() }
+    DisposableEffect(Unit) {
+        onDispose {
+            webViews.values.toList().forEach { view ->
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.stopLoading()
+                view.destroy()
+            }
+            webViews.clear()
+        }
+    }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
     var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model) { !secrets.read(it, "yuki").isNullOrBlank() }) }
@@ -188,6 +203,7 @@ fun NovaApp() {
     val assistantChats = remember {
         mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
     }
+    val requests = remember { mutableMapOf<String, Job>() }
     var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
     var validatingApiAssistantIds by remember { mutableStateOf(emptySet<String>()) }
     val chatErrors = remember { mutableStateMapOf<String, String>() }
@@ -201,7 +217,7 @@ fun NovaApp() {
     val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
     val activeModel = activeAssistant.model.ifBlank { preferences.model }
     val activeOfflineMode = !activeAssistant.apiEnabled
-    val activeApiKeyAvailable = !secrets.read(activeProvider, activeAssistant.id).isNullOrBlank()
+    val activeApiKeyAvailable = secrets.has(activeProvider, activeAssistant.id)
     val activeChat = assistantChats[activeAssistant.id].orEmpty()
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
@@ -238,10 +254,11 @@ fun NovaApp() {
     }
 
     fun closeTab(tabId: String) {
+        progressByTab.remove(tabId)
         webViews.remove(tabId)?.let { view ->
             runCatching {
                 view.stopLoading()
-                view.loadUrl("about:blank")
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
                 view.clearHistory()
                 view.removeAllViews()
                 view.destroy()
@@ -291,7 +308,7 @@ fun NovaApp() {
         streamedReplyTimestamps.remove(assistantId)
         sendingAssistantIds = sendingAssistantIds + assistantId
 
-        scope.launch {
+        requests[assistantId] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val reply = if (!targetAssistant.apiEnabled) {
                     OfflineAssistantReplies.reply(targetAssistant, message)
@@ -313,10 +330,12 @@ fun NovaApp() {
                             previousMessages = previous.takeLast(16).map { it.role to it.text },
                             userMessage = message
                         ) { chunk ->
+                            coroutineContext.ensureActive()
                             streamed.append(chunk)
                             val now = System.currentTimeMillis()
                             if (now - lastPublishedAt >= 40L) {
-                                streamingAssistantTexts[assistantId] = streamed.toString()
+                                val snapshot = streamed.toString()
+                                launch(Dispatchers.Main.immediate) { streamingAssistantTexts[assistantId] = snapshot }
                                 lastPublishedAt = now
                             }
                         }
@@ -324,20 +343,25 @@ fun NovaApp() {
                             streamingAssistantTexts[assistantId] = streamed.toString()
                         }
                         streamed.toString()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (streamError: Exception) {
+                        coroutineContext.ensureActive()
                         if (streamed.isNotEmpty()) {
                             streamingAssistantTexts[assistantId] = streamed.toString()
+                            chatErrors[assistantId] = "Связь прервалась. Сохранена только часть ответа."
                             streamed.toString()
-                        } else AiClient.reply(
+                        } else if (streamError is com.nova.browser.ai.StreamUnavailable) AiClient.reply(
                             provider = provider,
                             model = model,
                             apiKey = apiKey,
                             systemPrompt = systemPrompt,
                             previousMessages = previous.takeLast(16).map { it.role to it.text },
                             userMessage = message
-                        )
+                        ) else throw streamError
                     }
                 }
+                coroutineContext.ensureActive()
                 if (reply.isBlank()) throw IllegalStateException("ИИ вернул пустой ответ.")
                 val createdAt = System.currentTimeMillis()
                 if (streamingAssistantTexts[assistantId].orEmpty().isNotBlank()) {
@@ -348,6 +372,8 @@ fun NovaApp() {
                     ChatMessage(role = "assistant", text = reply, createdAt = createdAt)
                 assistantChats[assistantId] = completedMessages
                 store.saveChat(assistantId, completedMessages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 chatErrors[assistantId] = error.message
                     ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
@@ -357,8 +383,10 @@ fun NovaApp() {
                     streamingAssistantComplete.remove(assistantId)
                 }
                 sendingAssistantIds = sendingAssistantIds - assistantId
+                requests.remove(assistantId)
             }
         }
+        requests.getValue(assistantId).start()
     }
     fun saveAssistantProfile(updated: AssistantProfile) {
         if (updated.id == "yuki") {
@@ -396,6 +424,7 @@ fun NovaApp() {
                 if (!currentProvider.equals(provider, ignoreCase = true)) {
                     throw IllegalStateException("Провайдер помощника изменился во время проверки. Повтори включение API.")
                 }
+                check(secrets.read(provider, assistantId) == apiKey) { "Ключ изменился. Повтори проверку." }
                 saveAssistantProfile(currentProfile.withValidatedApiConnection(provider, availableModels))
                 chatErrors.remove(assistantId)
             } catch (error: Exception) {
@@ -425,7 +454,7 @@ fun NovaApp() {
 
     val pageEntryProgress = remember { Animatable(1f) }
     val startupBlur by animateFloatAsState(
-        targetValue = if (showWelcomeOverlay) 12f else 0f,
+        targetValue = if (showWelcomeOverlay) 5f else 0f,
         animationSpec = tween(420),
         label = "startupBackgroundBlur"
     )
@@ -434,7 +463,7 @@ fun NovaApp() {
         pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
     LaunchedEffect(Unit) {
-        delay(2_800L)
+        delay(800L)
         showWelcomeOverlay = false
     }
 
@@ -503,9 +532,11 @@ fun NovaApp() {
                             tab = activeTab,
                             tabs = tabs,
                             searchEngine = preferences.searchEngine,
-                            assistantName = activeAssistant.name,
+                            homeAssistant = activeAssistant,
+                            loadProgress = progressByTab[activeTab.id] ?: 0,
+                            reportProgress = { id, value -> if (id in webViews) progressByTab[id] = value },
                             providerName = activeProvider,
-                            apiConnected = activeAssistant.apiEnabled,
+                            apiConnected = activeAssistant.apiEnabled && activeApiKeyAvailable,
                             panelAlpha = preferences.panelAlpha,
                             cornerRadius = preferences.cornerRadius,
                             onAddressSubmit = ::navigate,
@@ -558,6 +589,9 @@ fun NovaApp() {
                             onClear = {
                                 if (!activeAssistantSending) {
                                     assistantChats[activeAssistant.id] = emptyList()
+                                    streamingAssistantTexts.remove(activeAssistant.id)
+                                    streamingAssistantComplete.remove(activeAssistant.id)
+                                    streamedReplyTimestamps.remove(activeAssistant.id)
                                     store.clearChat(activeAssistant.id)
                                     chatErrors.remove(activeAssistant.id)
                                 }
@@ -593,6 +627,10 @@ fun NovaApp() {
                             },
                             onSave = ::saveAssistantProfile,
                             onDelete = { id ->
+                                requests.remove(id)?.cancel()
+                                streamingAssistantTexts.remove(id)
+                                streamingAssistantComplete.remove(id)
+                                streamedReplyTimestamps.remove(id)
                                 assistants = assistants.filterNot { it.id == id }
                                 store.saveAssistants(assistants)
                                 secrets.deleteAssistant(id)
@@ -629,107 +667,6 @@ fun NovaApp() {
                                     preferences = NovaPreferences()
                                 }
                             )
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = showWelcomeOverlay,
-                    modifier = Modifier.fillMaxSize(),
-                    enter = fadeIn(animationSpec = tween(220)) +
-                        slideInVertically(animationSpec = tween(260), initialOffsetY = { it / 12 }),
-                    exit = fadeOut(animationSpec = tween(300)) +
-                        slideOutVertically(animationSpec = tween(300), targetOffsetY = { -it / 14 })
-                ) {
-                    Box(
-                        Modifier.fillMaxSize().background(Color(0x55090611)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 25.dp),
-                            color = Color(0xC9100B25),
-                            shape = RoundedCornerShape(32.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99D8C8FF)),
-                            shadowElevation = 28.dp
-                        ) {
-                            Box {
-                                Box(
-                                    Modifier.matchParentSize().background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                Color(0x554E36A0),
-                                                Color(0x221A2868),
-                                                Color(0x663B1A65)
-                                            )
-                                        )
-                                    )
-                                )
-                                Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.yuki_avatar),
-                                        contentDescription = "Юки",
-                                        modifier = Modifier.size(112.dp).clip(CircleShape),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                    Text(
-                                        "Привет!",
-                                        fontSize = 35.sp,
-                                        fontFamily = FontFamily.Cursive,
-                                        fontStyle = FontStyle.Italic,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        "Чем займёмся?",
-                                        fontSize = 22.sp,
-                                        fontFamily = FontFamily.Cursive,
-                                        fontStyle = FontStyle.Italic,
-                                        color = Color(0xFFE5D9FF),
-                                        textAlign = TextAlign.Center
-                                    )
-                                    HorizontalDivider(
-                                        Modifier.padding(horizontal = 45.dp, vertical = 3.dp),
-                                        color = Color(0x99C7AEFF)
-                                    )
-                                    Text(
-                                        "Твой браузер. Твои правила.",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        letterSpacing = 0.4.sp,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        "Поиск, общение и новые открытия — в одном месте.",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFFE0D9F0),
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 18.sp
-                                    )
-                                    Button(
-                                        onClick = {
-                                            showWelcomeOverlay = false
-                                            page = NovaPage.Yuki
-                                        },
-                                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF8155EE),
-                                            contentColor = Color.White
-                                        )
-                                    ) {
-                                        Text("Начнём", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                    TextButton(
-                                        onClick = { showWelcomeOverlay = false },
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text("Позже", color = Color(0xFFD8C7FF), fontSize = 12.sp)
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -791,7 +728,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
                     when (target) {
                         NovaPage.Browser -> Icon(painter = painterResource(R.drawable.nav_search_nova), contentDescription = label, modifier = Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha), tint = Color.Unspecified)
                         NovaPage.Yuki -> Image(
-                            painter = painterResource(R.drawable.yuki_chibi),
+                            painter = painterResource(R.drawable.yuki_avatar),
                             contentDescription = label,
                             modifier = Modifier.size(29.dp).offset(x = 2.dp, y = 3.dp).alpha(iconAlpha),
                             contentScale = ContentScale.Fit
@@ -816,7 +753,9 @@ private fun BrowserPage(
     tab: BrowserTab,
     tabs: List<BrowserTab>,
     searchEngine: String,
-    assistantName: String,
+    homeAssistant: AssistantProfile,
+    loadProgress: Int,
+    reportProgress: (String, Int) -> Unit,
     providerName: String,
     apiConnected: Boolean,
     panelAlpha: Float,
@@ -840,11 +779,10 @@ private fun BrowserPage(
 ) {
     var address by remember(tab.id) { mutableStateOf(tab.url.takeUnless { it == "about:blank" }.orEmpty()) }
     var tabMenu by remember { mutableStateOf(false) }
-    var loadProgress by remember(tab.id) { mutableStateOf(0) }
+
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(tab.url) {
         address = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-        loadProgress = 0
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -966,23 +904,26 @@ private fun BrowserPage(
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
                     Box(
-                        Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(25.dp))
+                        Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(25.dp)).clickable(onClick = onOpenAssistant)
                     ) {
                         Image(
-                            painter = painterResource(R.drawable.yuki_avatar),
-                            contentDescription = "Юки — помощник NOVA",
+                            painter = painterResource(R.drawable.nova_sakura_bg),
+                            contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
                         Box(
                             Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0x12080618), Color(0x28100B28), Color(0xE90A071B))
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xF00D0922), Color(0xB421123D), Color(0x3028103D))
                                 )
                             )
                         )
+                        Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+                            AssistantStageCharacter(homeAssistant, 168.dp, false, false)
+                        }
                         Column(
-                            Modifier.align(Alignment.BottomStart).padding(17.dp),
+                            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.57f).padding(17.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
@@ -994,7 +935,7 @@ private fun BrowserPage(
                                 color = Color.White
                             )
                             Text(
-                                "Чем займёмся?",
+                                if (homeAssistant.id == "yuki") "Я вовсе не ждала…" else homeAssistant.name,
                                 fontSize = 18.sp,
                                 fontFamily = FontFamily.Cursive,
                                 fontStyle = FontStyle.Italic,
@@ -1002,7 +943,7 @@ private fun BrowserPage(
                             )
                         }
                         Surface(
-                            Modifier.align(Alignment.TopEnd).padding(12.dp),
+                            Modifier.align(Alignment.TopStart).padding(12.dp),
                             color = Color(0x9E21164A),
                             shape = RoundedCornerShape(50),
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
@@ -1094,16 +1035,11 @@ private fun BrowserPage(
                             Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.yuki_chibi),
-                                contentDescription = null,
-                                modifier = Modifier.size(46.dp),
-                                contentScale = ContentScale.Fit
-                            )
+                            AssistantChibiAvatar(homeAssistant, 40.dp, false, false)
                             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(assistantName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(homeAssistant.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    (if (apiConnected) "Онлайн" else "Оффлайн") + " • $providerName",
+                                    if (apiConnected) "API · $providerName" else if (homeAssistant.apiEnabled) "Нет ключа" else "Офлайн",
                                     color = Color(0xFFD0C3F2),
                                     fontSize = 11.sp
                                 )
@@ -1161,7 +1097,7 @@ private fun BrowserPage(
                                 Text("ИИ-провайдер", color = Color(0xFFBDADEB), fontSize = 10.sp)
                                 Text(providerName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    if (apiConnected) "Активен • API подключён" else "Оффлайн • локальные фразы",
+                                    if (apiConnected) "API включён" else if (homeAssistant.apiEnabled) "Добавь ключ" else "Офлайн · локальные фразы",
                                     color = Color(0xFFD0C3F2),
                                     fontSize = 10.sp
                                 )
@@ -1187,66 +1123,6 @@ private fun BrowserPage(
                             Text("▦  Тетрис", Modifier.padding(12.dp), color = Color.White, fontSize = 11.sp)
                         }
                     }
-                    Text(
-                        "Быстрый доступ",
-                        color = Color(0xFFE7DDFF),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        listOf(
-                            "Google" to "https://www.google.com",
-                            "YouTube" to "https://www.youtube.com",
-                            "Discord" to "https://discord.com",
-                            "GitHub" to "https://github.com"
-                        ).forEach { (label, url) ->
-                            Surface(
-                                Modifier.weight(1f).clickable { onQuickLink(url) },
-                                color = Color(0xA91A1640),
-                                shape = RoundedCornerShape(15.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66C7B5FF))
-                            ) {
-                                Column(
-                                    Modifier.padding(vertical = 11.dp, horizontal = 3.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        label.take(1),
-                                        color = Color(0xFFD8C4FF),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                    Surface(
-                        Modifier.fillMaxWidth().clickable(onClick = onOpenAssistant),
-                        color = Color(0xB41A1239),
-                        shape = RoundedCornerShape(18.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99AC8CFF))
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("✦", color = Color(0xFFD2B8FF), fontSize = 25.sp)
-                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text("Текущий ИИ · $providerName", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(
-                                    if (apiConnected) "Активен · API подключён" else "Оффлайн · локальные ответы",
-                                    color = Color(0xFFD0C3F2),
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Text("Изменить  →", color = Color(0xFFD7C4FF), fontSize = 11.sp)
-                        }
-                    }
-
                 }
             } else {
                 key(tab.id) {
@@ -1257,10 +1133,9 @@ private fun BrowserPage(
                                 context = viewContext,
                                 onUrlChanged = { url -> onUrlChanged(tab.id, url) },
                                 onVisitedPage = { url, title -> onPageFinished(tab.id, url, title) },
-                                onProgressChanged = { progress -> loadProgress = progress }
+                                onProgressChanged = { progress -> reportProgress(tab.id, progress) }
                             ).also { created ->
                                 webViews[tab.id] = created
-                                if (tab.url.isNotBlank() && tab.url != "about:blank") created.loadUrl(tab.url)
                             }
                         },
                         update = { webView ->
@@ -1303,11 +1178,13 @@ private fun createWebView(
     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
     webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            request.isForMainFrame && request.url.scheme?.lowercase() !in setOf("http", "https")
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             onUrlChanged(url)
         }
         override fun onPageFinished(view: WebView, url: String) {
+            if (view.url != url) return
             if (url.equals("about:blank", ignoreCase = true)) {
                 view.clearHistory()
                 return
@@ -1486,7 +1363,7 @@ private fun YukiPage(
         ) {
             Box {
                 Image(
-                    painter = painterResource(R.drawable.yuki_avatar),
+                    painter = painterResource(R.drawable.nova_sakura_bg),
                     contentDescription = null,
                     modifier = Modifier.matchParentSize().alpha(0.28f),
                     contentScale = ContentScale.Crop
@@ -1499,7 +1376,7 @@ private fun YukiPage(
                     )
                 )
                 Row(
-                modifier = Modifier.fillMaxWidth().height(120.dp).padding(start = 14.dp, end = 5.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(start = 14.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -1518,7 +1395,7 @@ private fun YukiPage(
                             sending && offlineMode -> "Отвечает · офлайн"
                             sending && !apiKeyAvailable -> "Отвечает · API-ключ не найден"
                             sending -> "Отвечает · $provider · $model"
-                            offlineMode -> "Оффлайн · локальные ответы"
+                            offlineMode -> "Офлайн · локальные ответы"
                             !apiKeyAvailable -> "API включён · ключ не найден"
                             else -> "API · $provider · $model"
                         },
@@ -1528,19 +1405,25 @@ private fun YukiPage(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (assistant.id == "yuki") "Хмпф. Не думай, что я тут ради тебя."
-                        else "Характер и настройки этого помощника.",
+                        if (assistant.id == "yuki") when {
+                            error != null -> "Тц… Проверим настройки?"
+                            sending -> "Секунду, я думаю!"
+                            mouthOpen -> "Слушай внимательно…"
+                            messages.isEmpty() -> "О, опять ты? Привет…"
+                            else -> "Ну как, помогла?"
+                        }
+                        else assistant.style,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Оффлайн", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text(if (validatingApi) "Проверка API…" else if (apiEnabled) "API" else "Офлайн", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                         Switch(
                             checked = apiEnabled,
                             onCheckedChange = onToggleApiMode,
-                            enabled = !validatingApi,
+                            enabled = !validatingApi && !sending,
                             modifier = Modifier.size(width = 42.dp, height = 28.dp)
                         )
                         IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(30.dp)) {
@@ -1871,19 +1754,27 @@ private fun YukiChibiModel(
             while (true) {
                 mouthPulse.animateTo(1f, animationSpec = tween(90))
                 mouthPulse.animateTo(0.12f, animationSpec = tween(95))
+                delay(16L)
             }
         } else {
             mouthPulse.animateTo(0f, animationSpec = tween(100))
         }
     }
-    // Keep the original mouth anchor (136/256, 105/240) exactly in place.
-    // Only reduce the overlay dimensions so it follows the artwork more naturally.
-    val mouthWidth = if (speaking && mouthAnimationEnabled) size * (3.4f / 108f) else 0.dp
-    val mouthHeight = if (speaking && mouthAnimationEnabled) size * ((1.2f + mouthPulse.value * 2.8f) / 108f) else 0.dp
-    val mouthCenterX = size * (136f / 256f)
-    val imageHeight = size * (240f / 256f)
-    val imageTop = (size - imageHeight) / 2f
-    val mouthCenterY = imageTop + imageHeight * (105f / 240f)
+    // 1086 × 1448 artwork fitted into a square, with horizontal letterboxing.
+    val mouthWidth = if (speaking && mouthAnimationEnabled) size * 0.016f else 0.dp
+    val mouthHeight = if (speaking && mouthAnimationEnabled) size * (0.006f + mouthPulse.value * 0.015f) else 0.dp
+    val mouthCenterX = size * (706f / 1448f)
+    val mouthCenterY = size * (375f / 1448f)
+    val breath = remember { Animatable(0f) }
+    LaunchedEffect(size) {
+        if (size >= 100.dp) {
+            while (true) {
+                breath.animateTo(1f, tween(1800))
+                breath.animateTo(0f, tween(2100))
+                delay(180)
+            }
+        }
+    }
     val bodyLift by animateFloatAsState(
         targetValue = if (speaking) -1.5f else 0f,
         animationSpec = tween(durationMillis = 100),
@@ -1892,10 +1783,10 @@ private fun YukiChibiModel(
 
     Box(
         modifier = Modifier.size(size).graphicsLayer {
-            translationY = bodyLift.dp.toPx()
+            translationY = bodyLift.dp.toPx() - size.toPx() * breath.value * 0.005f
             val talkingScale = if (speaking) 1.012f else 1f
             scaleX = talkingScale
-            scaleY = talkingScale
+            scaleY = talkingScale + breath.value * 0.01f
         }
     ) {
         Image(
@@ -2022,7 +1913,7 @@ private fun TypewriterText(
         val safeSpeed = speedMs.coerceIn(10, 70)
         while (visibleCodePoints < totalCodePoints) {
             val currentCount = visibleCodePoints
-            val step = if (safeSpeed <= 16) 2 else 1
+            val step = maxOf(if (safeSpeed <= 16) 2 else 1, (totalCodePoints - currentCount) / 36)
             val nextCount = (currentCount + step).coerceAtMost(totalCodePoints)
             val prefix = codePointPrefix(text, nextCount)
             val lastCodePoint = text.codePointBefore(prefix.length)
@@ -2034,7 +1925,7 @@ private fun TypewriterText(
                 else -> 0L
             }
             val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
-            delay((safeSpeed.toLong() * (nextCount - currentCount)) + pause + spaceDelay)
+            delay(safeSpeed.toLong() + pause + spaceDelay)
         }
         latestMouthState(false)
         latestFinished()
@@ -2075,7 +1966,7 @@ private fun StreamingQueueText(
             val total = currentText.codePointCount(0, currentText.length)
             if (visibleCodePoints < total) {
                 val currentCount = visibleCodePoints
-                val step = if (safeSpeed <= 16) 2 else 1
+                val step = maxOf(if (safeSpeed <= 16) 2 else 1, (total - currentCount) / 36)
                 val nextCount = (currentCount + step).coerceAtMost(total)
                 val prefix = codePointPrefix(currentText, nextCount)
                 val lastCodePoint = currentText.codePointBefore(prefix.length)
@@ -2088,13 +1979,14 @@ private fun StreamingQueueText(
                     else -> 0L
                 }
                 val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
-                delay(safeSpeed.toLong() * (nextCount - currentCount) + pause + spaceDelay)
+                delay(safeSpeed.toLong() + pause + spaceDelay)
             } else if (latestComplete) {
                 latestMouthState(false)
                 latestFinished()
                 break
             } else {
-                delay(24L)
+                latestMouthState(false)
+                delay(60L)
             }
         }
     }
@@ -2286,7 +2178,7 @@ private fun AssistantConnectionDialog(
         mutableStateOf(profile.model.ifBlank { defaultModel })
     }
     var apiKeyDraft by remember(profile.id) {
-        mutableStateOf(secrets.read(profile.provider.ifBlank { defaultProvider }, profile.id).orEmpty())
+        mutableStateOf("")
     }
     var keySaved by remember(profile.id, profile.provider) {
         mutableStateOf(secrets.has(profile.provider.ifBlank { defaultProvider }, profile.id))
@@ -2308,7 +2200,10 @@ private fun AssistantConnectionDialog(
         keyStatus = "Проверяю ключ и получаю модели…"
         scope.launch {
             try {
-                val models = AiClient.listModels(provider, candidate)
+                val checkedProvider = provider
+                val checkedDraft = apiKeyDraft
+                val models = AiClient.listModels(checkedProvider, candidate)
+                if (provider != checkedProvider || apiKeyDraft != checkedDraft) return@launch
                 if (apiKeyDraft.isNotBlank()) {
                     secrets.save(provider, profile.id, candidate)
                     apiKeyDraft = ""
@@ -2368,7 +2263,7 @@ private fun AssistantConnectionDialog(
                         modifier = Modifier.fillMaxWidth().clickable {
                             provider = option
                             model = suggestedModel(option)
-                            apiKeyDraft = secrets.read(option, profile.id).orEmpty()
+                            apiKeyDraft = ""
                             keySaved = secrets.has(option, profile.id)
                             availableModels = emptyList()
                             keyStatus = ""
@@ -2462,7 +2357,7 @@ private fun AssistantConnectionDialog(
                             availableModels = emptyList()
                             keyStatus = "Ключ удалён только у этого помощника."
                         },
-                        enabled = keySaved
+                        enabled = keySaved && !checking
                     ) { Text("Удалить") }
                 }
                 if (keyStatus.isNotBlank()) {
@@ -2488,7 +2383,7 @@ private fun AssistantConnectionDialog(
                         profile.copy(
                             provider = provider,
                             model = model.trim(),
-                            apiEnabled = if (connectionChanged) false else profile.apiEnabled
+                            apiEnabled = if (connectionChanged || !keySaved) false else profile.apiEnabled
                         )
                     )
                 },
@@ -3005,9 +2900,8 @@ private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 if (!uri.isNullOrBlank()) {
-                    context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
+                    decodeSampledImage(context, uri, 2048)
+                        ?: BitmapFactory.decodeResource(context.resources, R.drawable.nova_sakura_bg)?.asImageBitmap()
                 } else {
                     BitmapFactory.decodeResource(context.resources, R.drawable.nova_sakura_bg)?.asImageBitmap()
                 }

@@ -52,6 +52,7 @@ object AiClient {
         anthropicApiKey: String? = null
     ): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 25_000
@@ -69,10 +70,7 @@ object AiClient {
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val json = runCatching { JSONObject(body) }.getOrNull()
             if (status !in 200..299) {
-                val detail = json?.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "HTTP $status. Проверь API-ключ и доступ к провайдеру."
-                throw IllegalStateException(detail)
+                throw providerFailure(status)
             }
             json ?: throw IllegalStateException("Провайдер вернул некорректный ответ.")
         } finally {
@@ -224,7 +222,7 @@ object AiClient {
             val delta = event.optJSONArray("choices")
                 ?.optJSONObject(0)
                 ?.optJSONObject("delta")
-                ?.optString("content")
+                ?.optString("content")?.takeUnless { it == "null" }
                 .orEmpty()
             if (delta.isNotEmpty()) {
                 output.append(delta)
@@ -291,6 +289,7 @@ object AiClient {
         onEvent: (JSONObject) -> Unit
     ) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 60_000
@@ -311,23 +310,28 @@ object AiClient {
             }
             val status = connection.responseCode
             if (status !in 200..299) {
-                val errorBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val errorJson = runCatching { JSONObject(errorBody) }.getOrNull()
-                val message = errorJson?.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "HTTP $status. Потоковый ответ недоступен."
-                throw IllegalStateException(message)
+                throw providerFailure(status, streaming = true)
             }
             connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                var finished = false
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (!line.startsWith("data:")) continue
                     val payload = line.removePrefix("data:").trim()
                     if (payload.isBlank()) continue
-                    if (payload == "[DONE]") break
+                    if (payload == "[DONE]") {
+                        finished = true
+                        break
+                    }
                     val event = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                    if (event.has("error")) throw IllegalStateException("Ошибка в потоке ответа.")
+                    if (event.optString("type") == "message_stop" ||
+                        event.optJSONArray("choices")?.optJSONObject(0)?.isNull("finish_reason") == false ||
+                        event.optJSONArray("candidates")?.optJSONObject(0)?.isNull("finishReason") == false
+                    ) finished = true
                     onEvent(event)
                 }
+                if (!finished) throw java.io.IOException("Поток прерван. Проверь подключение.")
             }
         } finally {
             connection.disconnect()
@@ -361,9 +365,9 @@ object AiClient {
         return response.optJSONArray("choices")
             ?.optJSONObject(0)
             ?.optJSONObject("message")
-            ?.optString("content")
+            ?.optString("content")?.takeUnless { it == "null" }
             ?.takeIf { it.isNotBlank() }
-            ?: response.optJSONObject("error")?.optString("message")?.let { throw IllegalStateException(it) }
+            ?: response.optJSONObject("error")?.optString("message")?.let { throw IllegalStateException("Провайдер отклонил запрос.") }
             ?: throw IllegalStateException("Провайдер вернул пустой ответ.")
     }
 
@@ -398,7 +402,7 @@ object AiClient {
             content.optJSONObject(index)?.takeIf { it.optString("type") == "text" }?.optString("text")
         }.joinToString("").ifBlank {
             response.optJSONObject("error")?.optString("message")
-                ?.takeIf { it.isNotBlank() }?.let { throw IllegalStateException(it) }
+                ?.takeIf { it.isNotBlank() }?.let { throw IllegalStateException("Провайдер отклонил запрос.") }
                 ?: throw IllegalStateException("Claude вернул пустой ответ.")
         }
     }
@@ -478,7 +482,7 @@ object AiClient {
             ?.optJSONObject(0)
             ?.optString("text")
             ?.takeIf { it.isNotBlank() }
-            ?: response.optJSONObject("error")?.optString("message")?.let { throw IllegalStateException(it) }
+            ?: response.optJSONObject("error")?.optString("message")?.let { throw IllegalStateException("Провайдер отклонил запрос.") }
             ?: throw IllegalStateException("Gemini вернул пустой ответ. Проверь модель и API-ключ.")
     }
 
@@ -490,6 +494,7 @@ object AiClient {
         anthropicApiKey: String? = null
     ): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 60_000
@@ -512,10 +517,7 @@ object AiClient {
             val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val responseJson = runCatching { JSONObject(responseText) }.getOrNull()
             if (status !in 200..299) {
-                val message = responseJson?.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "HTTP $status. Проверь подключение, API-ключ и доступность модели."
-                throw IllegalStateException(message)
+                throw providerFailure(status)
             }
             responseJson ?: throw IllegalStateException("Сервер вернул некорректный JSON-ответ.")
         } finally {

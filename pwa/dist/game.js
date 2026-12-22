@@ -3,9 +3,9 @@ export const levels = [
   ["Средний", 3, 3, 4, 700],
   ["Сложный", 3, 5, 7, 450],
 ];
-export function plan(level, width, rng = Math.random) {
+export function plan(level, width, rng = Math.random, landscape = false, viewport = width) {
   const [, base, min, max, ms] = levels[level];
-  const n = level === 2 && width >= 412 ? 4 : base;
+  const n = level === 2 && landscape && viewport >= 452 && width >= 4 * 96 + 3 * 12 ? 4 : base;
   const order = Array.from({ length: n }, (_, i) => i),
     moves = [];
   const steps = min + Math.floor(rng() * (max - min + 1));

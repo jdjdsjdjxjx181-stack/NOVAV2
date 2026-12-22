@@ -5,6 +5,7 @@ import { jokes } from "./jokes.js";
 import { cups } from "./cups.js";
 import { ask, models } from "./ai.js";
 const $ = (id) => document.getElementById(id);
+const native = window.location.hostname === "appassets.androidplatform.net" && window.NovaControls;
 const memory = new Map();
 function get(k, d) {
   try {
@@ -44,7 +45,9 @@ function choose(title, options) {
 }
 $("cancel").onclick = () => $("dialog").close();
 const vibe = () => {
-  if (get("vibrate", true)) navigator.vibrate?.(15);
+  if (!get("vibrate", true)) return;
+  if (native) native.pulse();
+  else navigator.vibrate?.(15);
 };
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 decorate();
@@ -156,7 +159,7 @@ function sync() {
         ? "Офлайн · нет ключа"
         : "Локальные фразы";
   $("connection").textContent = key
-    ? "Ключ в памяти вкладки. Проверка при отправке."
+    ? "Ключ в памяти текущего сеанса. Проверка при отправке."
     : "Без ключа работают локальные ответы.";
   $("disconnect").hidden = !key;
 }
@@ -325,7 +328,19 @@ $("joke").onclick = () =>
   send($("joke").textContent === "Ещё" ? "Ещё" : "Расскажи анекдот", true);
 $("story").onclick = () => send("Расскажи что-нибудь", true);
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!Speech) $("mic").hidden = true;
+if (!Speech && !native) $("mic").hidden = true;
+if (native) {
+  window.novaSpeech = (words) => {
+    if (!words) return notify("Голосовой ввод недоступен.");
+    $("input").value = words.slice(0, 4000);
+  };
+  window.novaBack = () => {
+    if ($("dialog").open) $("dialog").close();
+    else if (page !== "yuki") go("yuki");
+    else return false;
+    return true;
+  };
+}
 $("mic").onclick = () => {
   if (voice) {
     voice.stop();
@@ -335,6 +350,7 @@ $("mic").onclick = () => {
     notify("Голосовой ввод требует сети.");
     return;
   }
+  if (native) return native.dictate();
   voice = new Speech();
   voice.lang = "ru-RU";
   voice.onresult = (e) => {
@@ -353,8 +369,11 @@ $("mic").onclick = () => {
     notify("Не удалось включить микрофон.");
   }
 };
+let restingHeight = innerHeight;
 function resize() {
   const v = window.visualViewport;
+  if (v && v.scale > 1.01) return;
+  if (document.activeElement !== $("input")) restingHeight = innerHeight;
   document.documentElement.style.setProperty(
     "--h",
     (v?.height ?? innerHeight) + "px",
@@ -363,7 +382,7 @@ function resize() {
     "keyboard",
     page === "chat" &&
       document.activeElement === $("input") &&
-      ((v?.height ?? innerHeight) < innerHeight - 100 || innerHeight < 480),
+      ((v?.height ?? innerHeight) < Math.max(restingHeight, innerHeight) - 100 || innerHeight < 540),
   );
   if (page === "chat") bottom();
 }
@@ -389,7 +408,10 @@ window.addEventListener("appinstalled", () => {
   $("install").hidden = true;
   $("how").hidden = true;
 });
-if ("serviceWorker" in navigator) {
+if (native) {
+  $("install").hidden = true;
+  $("cache").textContent = "NOVA · Юки 1.1.0 · Всё для офлайн-режима уже в приложении.";
+} else if ("serviceWorker" in navigator) {
   navigator.serviceWorker
     .register("./sw.js")
     .then(() => navigator.serviceWorker.ready)

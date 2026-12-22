@@ -79,6 +79,10 @@ export function companion({ $, get, put, vibe, reduced }) {
       };
     });
     function draw(now) {
+      if (reduced()) {
+        container.replaceChildren();
+        return;
+      }
       const f = Math.min(1, (now - start) / 990);
       for (const { el, x, y } of pieces) {
         el.style.transform =
@@ -116,13 +120,16 @@ export function companion({ $, get, put, vibe, reduced }) {
     const r = person.getBoundingClientRect();
     return zone((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   }
+  person.oncontextmenu = (e) => e.preventDefault();
+  person.ondragstart = (e) => e.preventDefault();
   person.onpointerdown = (e) => {
     if (!e.isPrimary || touch || e.button !== 0) return;
+    if (!hit(e)) return;
     prepare();
     person.setPointerCapture(e.pointerId);
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY, area: hit(e) };
     hold = setTimeout(() => {
-      if (touch) {
+      if (touch && !touch.done) {
         touch.done = true;
         respond(touch.area);
       }

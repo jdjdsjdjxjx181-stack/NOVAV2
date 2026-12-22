@@ -25,6 +25,8 @@ export function cups({ $, get, put, vibe, choose, reduced }) {
   function pos(i, y = 0) {
     return "translate3d(" + (origin + i * spacing) + "px," + y + "px,0)";
   }
+  const orientation = matchMedia("(orientation: landscape)");
+  orientation.addEventListener?.("change", setup);
   function setup() {
     token++;
     state = "idle";
@@ -36,7 +38,7 @@ export function cups({ $, get, put, vibe, choose, reduced }) {
     const w = board.clientWidth;
     previousWidth = w;
     if (!w) return;
-    round = plan(difficulty, w);
+    round = plan(difficulty, w, Math.random, orientation.matches, window.innerWidth);
     spacing = Math.min(126, (w - 96) / (round.n - 1));
     origin = (w - 96 - spacing * (round.n - 1)) / 2;
     ball = document.createElement("span");
@@ -58,6 +60,15 @@ export function cups({ $, get, put, vibe, choose, reduced }) {
     const first = pos(from),
       last = pos(feint ? from : to),
       middle = pos(from + (to - from) * (feint ? 0.24 : 0.5), arc);
+    if (reduced()) {
+      // Mark the pair before the discrete exchange so it can still be tracked.
+      el.classList.add("marked");
+      await sleep(ms * 0.7);
+      el.style.transform = last;
+      el.classList.remove("marked");
+      await sleep(ms * 0.3);
+      return;
+    }
     el.style.willChange = "transform";
     const a = el.animate(
       [{ transform: first }, { transform: middle }, { transform: last }],
@@ -73,6 +84,7 @@ export function cups({ $, get, put, vibe, choose, reduced }) {
     const t = token;
     state = "mix";
     play.disabled = level.disabled = true;
+    if (orientation.matches) board.scrollIntoView({ block: "center" });
     result.textContent = "Следи за шариком…";
     await sleep(900);
     if (t !== token) return;

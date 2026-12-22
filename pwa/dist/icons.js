@@ -23,18 +23,28 @@ const paths = {
   wave: "M4 12V9m4 8V5m4 16V3m4 15V6m4 9V9",
   smile: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8 9v1m8-1v1m-8 4q4 5 8 0",
 };
+function mountSprite(ns) {
+  const defs = document.querySelector("body > svg defs");
+  for (const [id, d] of Object.entries(paths)) {
+    const path = document.createElementNS(ns, "path");
+    path.id = "nova-icon-" + id;
+    path.setAttribute("d", d);
+    defs.append(path);
+  }
+}
 export function icon(name) {
   const ns = "http://www.w3.org/2000/svg",
     svg = document.createElementNS(ns, "svg"),
-    path = document.createElementNS(ns, "path");
+    use = document.createElementNS(ns, "use");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   svg.classList.add("ico");
-  path.setAttribute("d", paths[name]);
-  svg.append(path);
+  use.setAttribute("href", "#nova-icon-" + name);
+  svg.append(use);
   return svg;
 }
 export function decorate() {
+  mountSprite("http://www.w3.org/2000/svg");
   for (const el of document.querySelectorAll("[data-i]"))
     el.prepend(icon(el.dataset.i));
 }

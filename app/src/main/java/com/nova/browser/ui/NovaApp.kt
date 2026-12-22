@@ -783,7 +783,7 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
         val items = listOf(
             Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
             Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
-            Triple(NovaPage.CompanionRoom,tr("Юки","Yuki"),NovaIcons.Favorite),
+            Triple(NovaPage.CompanionRoom,tr("Моя Юки","My Yuki"),NovaIcons.Favorite),
             Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
             Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
         )

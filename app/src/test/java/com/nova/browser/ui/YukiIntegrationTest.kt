@@ -27,15 +27,18 @@ class YukiIntegrationTest {
             assertEquals(if(level==0) 2 else if(level==2 && width>=420) 4 else 3,r.count)
             assertTrue(r.moves.count { !it.fake } in listOf(1..2,3..4,5..7)[level])
             val ids=(0 until r.count).toMutableList()
-            var ball=r.ball
+            // Moves refer to cup identities. Track the inverse permutation by slot.
+            val cupsBySlot=ids.toMutableList()
             for(move in r.moves) {
                 assertNotEquals(move.a,move.b)
                 if(!move.fake) {
                     java.util.Collections.swap(ids,move.a,move.b)
-                    ball=when(ball){move.a->move.b;move.b->move.a;else->ball}
+                    java.util.Collections.swap(cupsBySlot,cupsBySlot.indexOf(move.a),cupsBySlot.indexOf(move.b))
                 }
             }
-            assertEquals(ball,ids[r.ball])
+                assertEquals(cupsBySlot.indexOf(r.ball),ids[r.ball])
+                for(id in ids.indices) assertEquals(id,cupsBySlot[ids[id]])
+
         }
         assertEquals(3,round(2,500,false,540).count)
         assertEquals(CupScore(30,0,1),CupScore().after(true,2).after(false,2))

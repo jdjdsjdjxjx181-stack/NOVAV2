@@ -44,4 +44,29 @@ class AndroidInterfaceTest {
             compose.onNodeWithText("Настройки").assertExists()
         }
     }
+
+    @Test fun searchAndTabs() {
+        start(1f)
+        compose.onNode(hasSetTextAction()).performTextInput("example.org")
+        compose.onNodeWithContentDescription("Перейти").performClick()
+        compose.onNodeWithText("https://example.org",substring=true).assertExists()
+        compose.onNodeWithContentDescription("Новая вкладка").performClick()
+        compose.onNodeWithContentDescription("Вкладки: 2").assertExists()
+    }
+
+    @Test fun forecastExpansion() {
+        val place = com.nova.browser.briefing.Place("Амстердам",52.37,4.90)
+        val forecast = com.nova.browser.briefing.parseForecast("""{
+          "current":{"time":"2026-12-22T10:15","temperature_2m":3.4,"apparent_temperature":1,"weather_code":61,"is_day":1},
+          "hourly":{"time":["2026-12-22T09:00","2026-12-22T10:00"],"temperature_2m":[2,3],"precipitation_probability":[30,65]},
+          "daily":{"time":["2026-12-22"],"temperature_2m_min":[0],"temperature_2m_max":[6],"weather_code":[61],"precipitation_probability_max":[70]}}
+        """)
+        compose.setContent {
+            androidx.compose.material3.MaterialTheme { WeatherPanel(place,forecast,false,false,{},{},{}) }
+        }
+        compose.onNodeWithText("3°C",substring=true).performClick()
+        compose.onNodeWithText("10:00").assertExists()
+        compose.onNodeWithText("09:00").assertDoesNotExist()
+        compose.onNodeWithText("70%").assertExists()
+    }
 }

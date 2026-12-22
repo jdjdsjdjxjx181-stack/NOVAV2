@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.ui.graphics.luminance
 import com.nova.browser.briefing.Feed
 import com.nova.browser.briefing.Topic
 import android.content.Intent
@@ -810,7 +811,7 @@ private fun BrowserPage(
             }
             Box {
                 IconButton(onClick = { tabMenu = true }) {
-                    Icon(Icons.Filled.Tab, contentDescription = "Вкладки: ${tabs.size}")
+                    Icon(Icons.Filled.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
                 }
                 DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false }) {
                     tabs.forEach { item ->
@@ -824,17 +825,17 @@ private fun BrowserPage(
                             onClick = { onSelectTab(item.id); tabMenu = false },
                             trailingIcon = {
                                 IconButton(onClick = { onCloseTab(item.id); tabMenu = false }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Закрыть вкладку", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Close, contentDescription = tr("Закрыть вкладку","Close tab"), modifier = Modifier.size(18.dp))
                                 }
                             }
                         )
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                    DropdownMenuItem(text = { Text("+ Новая вкладка") }, onClick = { onNewTab(); tabMenu = false })
+                    DropdownMenuItem(text = { Text(tr("+ Новая вкладка","+ New tab")) }, onClick = { onNewTab(); tabMenu = false })
                 }
             }
-            IconButton(onClick = onOpenAssistant) { Icon(Icons.Filled.SmartToy, contentDescription = "Чат с помощником") }
-            IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = "Новая вкладка") }
+            IconButton(onClick = onOpenAssistant) { Icon(Icons.Filled.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
+            IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = tr("Новая вкладка","New tab")) }
         }
 
         if (tab.url != "about:blank") {
@@ -853,7 +854,7 @@ private fun BrowserPage(
                         onValueChange = { address = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("Поиск или адрес сайта", fontSize = 13.sp) },
+                        placeholder = { Text(tr("Поиск или адрес сайта","Search or type a URL"), fontSize = 13.sp) },
                         textStyle = MaterialTheme.typography.bodyMedium,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
@@ -870,19 +871,19 @@ private fun BrowserPage(
                     IconButton(onClick = {
                         keyboard?.hide()
                         onAddressSubmit(address)
-                    }) { Icon(Icons.Filled.ArrowForward, contentDescription = "Перейти", tint = MaterialTheme.colorScheme.primary) }
+                    }) { Icon(Icons.Filled.ArrowForward, contentDescription = tr("Перейти","Go"), tint = MaterialTheme.colorScheme.primary) }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ToolButton("Назад", Icons.Filled.ArrowBack, onBack, panelAlpha)
-                ToolButton("Домой", Icons.Filled.Home, onHome, panelAlpha)
-                ToolButton("Обновить", Icons.Filled.Refresh, onReload, panelAlpha)
-                ToolButton("Закладка", Icons.Filled.Bookmark, onBookmark, panelAlpha)
-                ToolButton("История", Icons.Filled.History, onOpenLibrary, panelAlpha)
+                ToolButton(tr("Назад","Back"), Icons.Filled.ArrowBack, onBack, panelAlpha)
+                ToolButton(tr("Домой","Home"), Icons.Filled.Home, onHome, panelAlpha)
+                ToolButton(tr("Обновить","Reload"), Icons.Filled.Refresh, onReload, panelAlpha)
+                ToolButton(tr("Закладка","Bookmark"), Icons.Filled.Bookmark, onBookmark, panelAlpha)
+                ToolButton(tr("История","History"), Icons.Filled.History, onOpenLibrary, panelAlpha)
             }
         }
 
@@ -1050,12 +1051,11 @@ private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     ) {
         Column(
-            modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.size(48.dp).clickable(onClick = onClick),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
-            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+            Icon(icon, contentDescription = label, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -1095,6 +1095,10 @@ private fun YukiPage(
         }
     }
     val keyboard = LocalSoftwareKeyboardController.current
+    val ink = colorFromHex(assistant.replyTextHex)
+    val paper = MaterialTheme.colorScheme.surface
+    val contrast = (maxOf(ink.luminance(),paper.luminance()) + .05f) / (minOf(ink.luminance(),paper.luminance()) + .05f)
+    val replyColor = if (contrast >= 4.5f) ink else MaterialTheme.colorScheme.onSurface
     val chatListState = remember(assistant.id) { androidx.compose.foundation.lazy.LazyListState() }
 
     LaunchedEffect(assistant.id, messages.size, messages.lastOrNull()?.createdAt, streamedReplyTimestamp) {
@@ -1151,11 +1155,11 @@ private fun YukiPage(
                     Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            sending && offlineMode -> "Отвечает · офлайн"
-                            sending && !apiKeyAvailable -> "Отвечает · API-ключ не найден"
-                            sending -> "Отвечает · $provider · $model"
-                            offlineMode -> "Офлайн · локальные ответы"
-                            !apiKeyAvailable -> "API включён · ключ не найден"
+                            sending && offlineMode -> tr("Отвечает · офлайн","Replying offline")
+                            sending && !apiKeyAvailable -> tr("Отвечает · API-ключ не найден","Missing API key")
+                            sending -> tr("Отвечает · $provider · $model","Replying · $provider · $model")
+                            offlineMode -> tr("Офлайн · локальные ответы","Offline · local replies")
+                            !apiKeyAvailable -> tr("API включён · ключ не найден","API enabled · missing key")
                             else -> "API · $provider · $model"
                         },
                         fontSize = 12.sp,
@@ -1178,7 +1182,7 @@ private fun YukiPage(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (validatingApi) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth = 2.dp)
+                        if (validatingApi) LinearProgressIndicator(Modifier.width(20.dp))
                         Switch(
                             checked = apiEnabled,
                             onCheckedChange = onToggleApiMode,
@@ -1186,20 +1190,20 @@ private fun YukiPage(
                             modifier = Modifier.size(width = 42.dp, height = 28.dp)
                         )
                         IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Filled.Palette, contentDescription = "Цвет текста ответов", modifier = Modifier.size(17.dp))
+                            Icon(Icons.Filled.Palette, contentDescription = tr("Цвет текста ответов","Reply text color"), modifier = Modifier.size(17.dp))
                         }
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Filled.Tune, contentDescription = "Настройки помощника", modifier = Modifier.size(17.dp))
+                            Icon(Icons.Filled.Tune, contentDescription = tr("Настройки помощника","Assistant settings"), modifier = Modifier.size(17.dp))
                         }
                         IconButton(
                             onClick = onClear,
                             enabled = !sending,
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Очистить чат", modifier = Modifier.size(17.dp))
+                            Icon(Icons.Filled.Delete, contentDescription = tr("Очистить чат","Clear chat"), modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -1254,9 +1258,9 @@ private fun YukiPage(
                                 )
                                 Text(
                                     if (offlineMode) {
-                                        "Пока отвечаю подготовленными локальными фразами. Для свободного диалога подключи API."
+                                        tr("Пока отвечаю подготовленными локальными фразами. Для свободного диалога подключи API.","Offline replies use local phrases. Connect an API for full conversations.")
                                     } else {
-                                        "Напиши вопрос — ответ появится постепенно, а аватар будет двигать ртом во время речи."
+                                        tr("Напиши вопрос — ответ появится постепенно, а аватар будет двигать ртом во время речи.","Ask a question to start a conversation.")
                                     },
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.secondary
@@ -1289,7 +1293,7 @@ private fun YukiPage(
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                    Text("Ты", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
+                                    Text(tr("Ты","You"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(3.dp))
                                     Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
                                 }
@@ -1316,7 +1320,7 @@ private fun YukiPage(
                                         TypewriterText(
                                             text = message.text,
                                             speedMs = assistant.typingSpeedMs,
-                                            replyTextColor = colorFromHex(assistant.replyTextHex),
+                                            replyTextColor = replyColor,
                                             animate = true,
                                             onMouthState = { mouthOpen = it },
                                             onFinished = {
@@ -1325,7 +1329,7 @@ private fun YukiPage(
                                             }
                                         )
                                     } else {
-                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = colorFromHex(assistant.replyTextHex), fontWeight = FontWeight.Medium)
+                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = replyColor, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -1356,7 +1360,7 @@ private fun YukiPage(
                                     streamKey = assistant.id,
                                     text = streamingText,
                                     speedMs = assistant.typingSpeedMs,
-                                    replyTextColor = colorFromHex(assistant.replyTextHex),
+                                    replyTextColor = replyColor,
                                     complete = streamingComplete,
                                     onMouthState = { mouthOpen = it },
                                     onFinished = {
@@ -1397,7 +1401,7 @@ private fun YukiPage(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Напиши " + assistant.name + "…", fontSize = 13.sp) },
+                    placeholder = { Text(tr("Напиши ","Message ") + assistant.name + "…", fontSize = 13.sp) },
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1417,7 +1421,7 @@ private fun YukiPage(
                     )
                 )
                 TextButton(onClick = onLocalPhrase, enabled = !sending) {
-                    Text("Фраза", fontSize = 12.sp)
+                    Text(tr("Фраза","Phrase"), fontSize = 12.sp)
                 }
                 IconButton(
                     onClick = {
@@ -1429,7 +1433,7 @@ private fun YukiPage(
                         }
                     },
                     enabled = input.isNotBlank() && !sending
-                ) { Icon(Icons.Filled.Send, contentDescription = "Отправить", tint = MaterialTheme.colorScheme.primary) }
+                ) { Icon(Icons.Filled.Send, contentDescription = tr("Отправить","Send"), tint = MaterialTheme.colorScheme.primary) }
             }
         }
     }
@@ -1437,10 +1441,10 @@ private fun YukiPage(
         val replyColors = listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8")
         AlertDialog(
             onDismissRequest = { showReplyColorDialog = false },
-            title = { Text("Цвет ответов · ${assistant.name}") },
+            title = { Text(tr("Цвет ответов · ${assistant.name}","Reply color · ${assistant.name}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Выбери оттенок, который хорошо читается на тёмном фоне.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Выбери оттенок, который хорошо читается на тёмном фоне.","Choose a color with good contrast."), fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         replyColors.forEach { hex ->
                             Box(
@@ -1449,14 +1453,14 @@ private fun YukiPage(
                                     .clickable { replyColorDraft = hex },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (replyColorDraft.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
+                                if (replyColorDraft.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
                     OutlinedTextField(
                         value = replyColorDraft,
                         onValueChange = { replyColorDraft = it },
-                        label = { Text("HEX-цвет") },
+                        label = { Text(tr("HEX-цвет","HEX color")) },
                         singleLine = true,
                         isError = !replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
                     )
@@ -1471,9 +1475,9 @@ private fun YukiPage(
                         }
                     },
                     enabled = replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
-                ) { Text("Сохранить") }
+                ) { Text(tr("Сохранить","Save")) }
             },
-            dismissButton = { TextButton(onClick = { showReplyColorDialog = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { showReplyColorDialog = false }) { Text(tr("Отмена","Cancel")) } }
         )
     }
 }
@@ -1693,26 +1697,26 @@ private fun LibraryPage(
 ) {
     var selected by remember { mutableStateOf("Закладки") }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Библиотека", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Библиотека","Library"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selected == "Закладки", onClick = { selected = "Закладки" }, label = { Text("Закладки (${bookmarks.size})") })
-            FilterChip(selected = selected == "История", onClick = { selected = "История" }, label = { Text("История (${history.size})") })
+            FilterChip(selected = selected == "Закладки", onClick = { selected = "Закладки" }, label = { Text(tr("Закладки (${bookmarks.size})","Bookmarks (${bookmarks.size})")) })
+            FilterChip(selected = selected == "История", onClick = { selected = "История" }, label = { Text(tr("История (${history.size})","History (${history.size})")) })
         }
         if (selected == "История") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClearHistory, enabled = history.isNotEmpty()) { Text("Очистить историю") }
+                TextButton(onClick = onClearHistory, enabled = history.isNotEmpty()) { Text(tr("Очистить историю","Clear history")) }
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (selected == "Закладки") {
-                if (bookmarks.isEmpty()) item { EmptyState("Здесь пока нет закладок", "Нажми на значок закладки в браузере, чтобы сохранить сайт.", panelAlpha) }
+                if (bookmarks.isEmpty()) item { EmptyState(tr("Здесь пока нет закладок","No bookmarks yet"), tr("Нажми на значок закладки в браузере, чтобы сохранить сайт.","Tap the bookmark icon to save a page."), panelAlpha) }
                 items(bookmarks, key = { it.url }) { item ->
                     LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = {
-                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить закладку") }
+                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(Icons.Filled.Delete, contentDescription = tr("Удалить закладку","Remove bookmark")) }
                     })
                 }
             } else {
-                if (history.isEmpty()) item { EmptyState("История пуста", "Открытые страницы появятся здесь.", panelAlpha) }
+                if (history.isEmpty()) item { EmptyState(tr("История пуста","No history"), tr("Открытые страницы появятся здесь.","Visited pages will appear here."), panelAlpha) }
                 items(history, key = { "${it.url}_${it.visitedAt}" }) { item ->
                     LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = null)
                 }
@@ -1758,15 +1762,15 @@ private fun AssistantsPage(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Помощники", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Выбирай Юки или создай своего персонажа.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Помощники","Assistants"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Выбирай Юки или создай своего персонажа.","Choose Yuki or create an assistant."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
             Button(
                 onClick = { creating = true },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.42f, 0.94f))
                 )
-            ) { Icon(Icons.Filled.Add, contentDescription = null); Text("Создать") }
+            ) { Icon(Icons.Filled.Add, contentDescription = null); Text(tr("Создать","Create")) }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
@@ -1787,10 +1791,10 @@ private fun AssistantsPage(
                         Column(Modifier.weight(1f)) {
                             Text(profile.name, fontWeight = FontWeight.Bold)
                             Text(profile.personality, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (profile.id == selectedId) Text("Выбран", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            if (profile.id == selectedId) Text(tr("Выбран","Selected"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            TextButton(onClick = { onSelect(profile.id) }) { Text("Выбрать") }
+                            TextButton(onClick = { onSelect(profile.id) }) { Text(tr("Выбрать","Select")) }
                             if (profile.isBuiltIn) {
                                 TextButton(onClick = { onConfigureConnection(profile) }) {
                                     Text("API", fontSize = 10.sp)
@@ -1800,10 +1804,10 @@ private fun AssistantsPage(
                                 }
                             } else {
                                 IconButton(onClick = { editing = profile }) {
-                                    Icon(Icons.Filled.Tune, contentDescription = "Настроить помощника")
+                                    Icon(Icons.Filled.Tune, contentDescription = tr("Настроить помощника","Edit assistant"))
                                 }
                                 IconButton(onClick = { onDelete(profile.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                                    Icon(Icons.Filled.Delete, contentDescription = tr("Удалить","Delete"))
                                 }
                             }
                         }
@@ -1824,10 +1828,10 @@ private fun AssistantsPage(
     if (showYukiLockNotice) {
         AlertDialog(
             onDismissRequest = { showYukiLockNotice = false },
-            title = { Text("Юки · встроенный помощник") },
-            text = { Text("Характер Юки сохранён. Открой «Меню → Юки», чтобы изменить стиль ответов и анимацию.") },
+            title = { Text(tr("Юки · встроенный помощник","Yuki · built-in assistant")) },
+            text = { Text(tr("Характер Юки сохранён. Открой «Меню → Юки», чтобы изменить стиль ответов и анимацию.","Yuki keeps her personality. Open Menu → Yuki to change her style and motion.")) },
             confirmButton = {
-                TextButton(onClick = { showYukiLockNotice = false }) { Text("Понял") }
+                TextButton(onClick = { showYukiLockNotice = false }) { Text(tr("Понял","OK")) }
             }
         )
     }
@@ -1845,13 +1849,7 @@ private fun AssistantConnectionDialog(
 ) {
     val providers = listOf("DeepSeek", "OpenAI", "Google Gemini", "Groq", "Claude")
     val scope = rememberCoroutineScope()
-    fun suggestedModel(providerName: String): String = when (providerName) {
-        "DeepSeek" -> "deepseek-flash"
-        "OpenAI" -> "gpt-4o-mini"
-        "Groq" -> "openai/gpt-oss-120b"
-        "Claude" -> "claude-sonnet-4-5"
-        else -> "gemini-3.8-flash"
-    }
+
 
     var provider by remember(profile.id, profile.provider) {
         mutableStateOf(profile.provider.ifBlank { defaultProvider })
@@ -1904,14 +1902,14 @@ private fun AssistantConnectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Подключение ИИ · " + profile.name) },
+        title = { Text(tr("Подключение ИИ · ","AI connection · ") + profile.name) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 535.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Провайдер, модель и API-ключ сохраняются отдельно для этого помощника. Ключ шифруется Android Keystore и не используется другими агентами.",
+                    tr("Провайдер, модель и API-ключ сохраняются отдельно для этого помощника. Ключ шифруется Android Keystore и не используется другими агентами.","Provider, model and encrypted API key are saved separately for this assistant."),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.secondary,
                     lineHeight = 17.sp
@@ -1927,24 +1925,24 @@ private fun AssistantConnectionDialog(
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = Color(0xFFCAB6FF), modifier = Modifier.size(25.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Текущий провайдер", fontSize = 10.sp, color = Color(0xFFD4C8F6))
+                            Text(tr("Текущий провайдер","Current provider"), fontSize = 10.sp, color = Color(0xFFD4C8F6))
                             Text(provider, color = Color.White, fontWeight = FontWeight.Bold)
                             Text(
-                                if (keySaved) "Ключ сохранён • проверка доступна" else "Ключ не добавлен • офлайн",
+                                if (keySaved) tr("Ключ сохранён • проверка доступна","Key saved · ready to verify") else tr("Ключ не добавлен • офлайн","No key · offline"),
                                 fontSize = 10.sp,
                                 color = if (keySaved) Color(0xFF9DEBC0) else Color(0xFFD4C8F6)
                             )
                         }
-                        if (provider == profile.provider) Icon(Icons.Filled.Check, contentDescription = "Активный провайдер", tint = Color(0xFFBFA6FF))
+                        if (provider == profile.provider) Icon(Icons.Filled.Check, contentDescription = tr("Активный провайдер","Active provider"), tint = Color(0xFFBFA6FF))
                     }
                 }
-                Text("Доступные провайдеры", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Доступные провайдеры","Available providers"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 providers.forEach { option ->
                     val selected = provider == option
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable {
                             provider = option
-                            model = suggestedModel(option)
+                            model = suggestedModelName(option)
                             apiKeyDraft = ""
                             keySaved = secrets.has(option, profile.id)
                             availableModels = emptyList()
@@ -1985,7 +1983,7 @@ private fun AssistantConnectionDialog(
                                     color = Color(0xFFD0C5EE)
                                 )
                             }
-                            if (selected) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFFD3BFFF))
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFFD3BFFF))
                         }
                     }
                 }
@@ -1993,11 +1991,11 @@ private fun AssistantConnectionDialog(
                     value = model,
                     onValueChange = { model = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Модель") },
+                    label = { Text(tr("Модель","Model")) },
                     singleLine = true
                 )
                 if (availableModels.isNotEmpty()) {
-                    Text("Модели, доступные по этому ключу", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Модели, доступные по этому ключу","Models available with this key"), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                     availableModels.take(18).chunked(2).forEach { group ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             group.forEach { modelName ->
@@ -2014,9 +2012,9 @@ private fun AssistantConnectionDialog(
                     value = apiKeyDraft,
                     onValueChange = { apiKeyDraft = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("API-ключ $provider") },
+                    label = { Text(tr("API-ключ $provider","$provider API key")) },
                     placeholder = {
-                        Text(if (keySaved) "Ключ уже сохранён — оставь поле пустым или введи новый" else "Вставь ключ для этого помощника")
+                        Text(if (keySaved) tr("Ключ уже сохранён — оставь поле пустым или введи новый","Leave blank to keep your saved key") else tr("Вставь ключ для этого помощника","Enter a key for this assistant"))
                     },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -2029,7 +2027,7 @@ private fun AssistantConnectionDialog(
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8055E9))
                     ) {
-                        Text(if (checking) "Проверка…" else if (keySaved && apiKeyDraft.isBlank()) "Проверить ключ" else "Проверить и сохранить")
+                        Text(if (checking) tr("Проверка…","Checking…") else if (keySaved && apiKeyDraft.isBlank()) tr("Проверить ключ","Verify key") else tr("Проверить и сохранить","Verify and save"))
                     }
                     TextButton(
                         onClick = {
@@ -2040,7 +2038,7 @@ private fun AssistantConnectionDialog(
                             keyStatus = "Ключ удалён только у этого помощника."
                         },
                         enabled = keySaved && !checking
-                    ) { Text("Удалить") }
+                    ) { Text(tr("Удалить","Delete")) }
                 }
                 if (keyStatus.isNotBlank()) {
                     Text(
@@ -2051,7 +2049,7 @@ private fun AssistantConnectionDialog(
                     )
                 }
                 Text(
-                    "После сохранения включи API в чате. Если проверка не пройдёт, помощник останется в офлайн-режиме, а история диалога сохранится.",
+                    tr("После сохранения включи API в чате. Если проверка не пройдёт, помощник останется в офлайн-режиме, а история диалога сохранится.","Enable the API in chat after saving. If verification fails, chat stays offline and history is kept."),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.secondary,
                     lineHeight = 16.sp
@@ -2070,12 +2068,12 @@ private fun AssistantConnectionDialog(
                     )
                 },
                 enabled = model.isNotBlank()
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить","Save")) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onOpenKeys) { Text("Настройки") }
-                TextButton(onClick = onDismiss) { Text("Закрыть") }
+                TextButton(onClick = onOpenKeys) { Text(tr("Настройки","Settings")) }
+                TextButton(onClick = onDismiss) { Text(tr("Закрыть","Close")) }
             }
         }
     )
@@ -2114,45 +2112,26 @@ private fun AssistantEditorDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Новый помощник" else "Изменить помощника") },
+        title = { Text(if (initial == null) tr("Новый помощник","New assistant") else tr("Изменить помощника","Edit assistant")) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true)
-                OutlinedTextField(personality, { personality = it }, label = { Text("Характер") }, minLines = 2)
-                OutlinedTextField(style, { style = it }, label = { Text("Стиль общения") }, minLines = 2)
-                Text("ИИ-провайдер этого помощника", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI", "Claude").forEach { option ->
-                        FilterChip(
-                            selected = provider == option,
-                            onClick = {
-                                provider = option
-                                model = when (option) {
-                                    "DeepSeek" -> "deepseek-flash"
-                                    "Groq" -> "openai/gpt-oss-120b"
-                                    "OpenAI" -> "gpt-4o-mini"
-                                    "Claude" -> "claude-sonnet-4-5"
-                                    else -> "gemini-3.8-flash"
-                                }
-                            },
-                            label = { Text(option, fontSize = 10.sp) }
-                        )
-                    }
+                OutlinedTextField(name, { name = it }, label = { Text(tr("Имя","Name")) }, singleLine = true)
+                OutlinedTextField(personality, { personality = it }, label = { Text(tr("Характер","Personality")) }, minLines = 2)
+                OutlinedTextField(style, { style = it }, label = { Text(tr("Стиль общения","Conversation style")) }, minLines = 2)
+                Choice(tr("Провайдер","Provider"),provider,listOf("DeepSeek","Groq","Google Gemini","OpenAI","Claude").map { it to it }) {
+                    if (provider != it) { provider=it; model=suggestedModelName(it) }
                 }
                 OutlinedTextField(
                     value = model,
                     onValueChange = { model = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Модель этого помощника") },
+                    label = { Text(tr("Модель этого помощника","Assistant model")) },
                     singleLine = true
                 )
-                Text("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.","Provider and model are saved per assistant."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val selectedAvatar = avatarUri
                     Box(
@@ -2180,19 +2159,19 @@ private fun AssistantEditorDialog(
                         )
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Аватар помощника", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                        Text("Нажми на лицо в превью, чтобы поставить рот.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                        TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text("Выбрать изображение") }
+                        Text(tr("Аватар помощника","Assistant avatar"), fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                        Text(tr("Нажми на лицо в превью, чтобы поставить рот.","Tap the preview to position the mouth."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                        TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text(tr("Выбрать изображение","Choose image")) }
                     }
                 }
-                OutlinedTextField(color, { color = it }, label = { Text("Цвет аватара HEX") }, singleLine = true)
-                Text("Положение рта на аватаре", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("По горизонтали · ${(mouthX * 100).toInt()}%", fontSize = 11.sp)
+                OutlinedTextField(color, { color = it }, label = { Text(tr("Цвет аватара HEX","Avatar HEX color")) }, singleLine = true)
+                Text(tr("Положение рта на аватаре","Mouth position"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("По горизонтали · ${(mouthX * 100).toInt()}%","Horizontal · ${(mouthX * 100).toInt()}%"), fontSize = 11.sp)
                 Slider(value = mouthX, onValueChange = { mouthX = it }, valueRange = 0.05f..0.95f)
-                Text("По вертикали · ${(mouthY * 100).toInt()}%", fontSize = 11.sp)
+                Text(tr("По вертикали · ${(mouthY * 100).toInt()}%","Vertical · ${(mouthY * 100).toInt()}%"), fontSize = 11.sp)
                 Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
-                Text("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                Text("Цвет текста ответов", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.","Choose the image first, then adjust the mouth position."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Цвет текста ответов","Reply text color"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
                         Box(
@@ -2201,14 +2180,14 @@ private fun AssistantEditorDialog(
                                 .clickable { replyTextHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (replyTextHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран", tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
+                            if (replyTextHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
                         }
                     }
                 }
                 OutlinedTextField(
                     value = replyTextHex,
                     onValueChange = { replyTextHex = it },
-                    label = { Text("HEX-цвет текста") },
+                    label = { Text(tr("HEX-цвет текста","Text HEX color")) },
                     singleLine = true
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2216,9 +2195,9 @@ private fun AssistantEditorDialog(
                         checked = mouthAnimationEnabled,
                         onCheckedChange = { mouthAnimationEnabled = it }
                     )
-                    Text("Анимация рта во время ответа", fontSize = 12.sp)
+                    Text(tr("Анимация рта во время ответа","Animate speech"), fontSize = 12.sp)
                 }
-                Text("Скорость печати · $typingSpeedMs мс на символ", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(tr("Скорость печати · $typingSpeedMs мс на символ","Typing speed · $typingSpeedMs ms per character"), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Slider(
                     value = typingSpeedMs.toFloat(),
                     onValueChange = { typingSpeedMs = it.toInt().coerceIn(10, 70) },
@@ -2253,9 +2232,9 @@ private fun AssistantEditorDialog(
                     }
                 },
                 enabled = name.isNotBlank() && personality.isNotBlank() && model.isNotBlank()
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить","Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена","Cancel")) } }
     )
 }
 
@@ -2317,14 +2296,7 @@ private fun SettingsPage(
             }
         }
     }
-    val suggestedModels = when (preferences.provider) {
-        "DeepSeek" -> "deepseek-flash"
-        "Groq" -> "openai/gpt-oss-120b"
-        "OpenAI" -> "gpt-4o-mini"
-        "Claude" -> "claude-sonnet-4-5"
-        else -> "gemini-3.8-flash"
-    }
-
+    val suggestedModels = suggestedModelName(preferences.provider)
     val p = preferences
     val change = onPreferencesChange
     val context = LocalContext.current
@@ -2389,7 +2361,7 @@ private fun SettingsPage(
                     } }
         item {
             SettingsCard(title = tr("Оформление","Appearance"), icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
-                Text("Акцентный цвет")
+                Text(tr("Акцентный цвет","Accent color"))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
                         Box(
@@ -2398,21 +2370,21 @@ private fun SettingsPage(
                                 .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран цвет", tint = Color.White, modifier = Modifier.size(17.dp))
+                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран цвет","Selected color"), tint = Color.White, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
                 SliderLine(
-                    "Прозрачность панелей",
+                    tr("Прозрачность панелей","Panel transparency"),
                     1f - preferences.panelAlpha,
                     0f..0.95f,
                     onChange = { onPreferencesChange(preferences.copy(panelAlpha = 1f - it)) },
                     display = "${((1f - preferences.panelAlpha) * 100).toInt()}%"
                 )
-                SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
-                SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
+                SliderLine(tr("Скругление","Corner radius"), preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
+                SliderLine(tr("Масштаб интерфейса","Interface scale"), preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
                 SliderLine(
-                    "Прозрачность иконок",
+                    tr("Прозрачность иконок","Icon transparency"),
                     1f - preferences.iconAlpha,
                     0f..0.95f,
                     onChange = { onPreferencesChange(preferences.copy(iconAlpha = 1f - it)) },
@@ -2422,17 +2394,17 @@ private fun SettingsPage(
         }
         item {
             SettingsCard(title = tr("Обои","Wallpaper"), icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
-                Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onPickWallpaper,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
                         )
-                    ) { Text("Выбрать из галереи") }
-                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text("Убрать") }
+                    ) { Text(tr("Выбрать из галереи","Choose wallpaper")) }
+                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text(tr("Убрать","Remove")) }
                 }
-                if (preferences.wallpaperUri != null) Text("Обои установлены", color = Color(0xFF8FE1B1), fontSize = 11.sp)
+                if (preferences.wallpaperUri != null) Text(tr("Обои установлены","Wallpaper applied"), color = Color(0xFF8FE1B1), fontSize = 11.sp)
             }
         }
 
@@ -2444,28 +2416,13 @@ private fun SettingsPage(
                     } }
         item {
             SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
-                Text("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                Text("Провайдер по умолчанию", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    providers.forEach { provider ->
-                        FilterChip(
-                            selected = preferences.provider == provider,
-                            onClick = {
-                                onPreferencesChange(preferences.copy(provider = provider, model = when (provider) {
-                                    "DeepSeek" -> "deepseek-flash"
-                                    "Groq" -> "openai/gpt-oss-120b"
-                                    "OpenAI" -> "gpt-4o-mini"
-                                    "Claude" -> "claude-sonnet-4-5"
-                                    else -> "gemini-3.8-flash"
-                                }))
-                            },
-                            label = { Text(provider, fontSize = 11.sp) }
-                        )
-                    }
+                Text(tr("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».","Defaults apply to new assistants. Edit existing profiles in Assistants."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Choice(tr("Провайдер по умолчанию","Default provider"),preferences.provider,providers.map { it to it }) { provider ->
+                    onPreferencesChange(preferences.copy(provider=provider,model=suggestedModelName(provider)))
                 }
                 val modelsForProvider = availableModels[preferences.provider].orEmpty()
                 if (modelsForProvider.isNotEmpty()) {
-                    Text("Модели, доступные по ключу", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Модели, доступные по ключу","Available models"), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         modelsForProvider.chunked(2).forEach { group ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2484,17 +2441,17 @@ private fun SettingsPage(
                         value = preferences.model,
                         onValueChange = { onPreferencesChange(preferences.copy(model = it)) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Модель") },
+                        label = { Text(tr("Модель","Model")) },
                         placeholder = { Text(suggestedModels) },
                         singleLine = true
                     )
-                    Text("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.","Verify your API key to list available models."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
         item {
             SettingsCard(title = tr("API-ключи","API keys"), icon = Icons.Filled.Tune, panelAlpha = preferences.panelAlpha) {
-                Text("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
                     val saved = savedKeyState[provider] ?: secrets.has(provider)
@@ -2507,8 +2464,8 @@ private fun SettingsPage(
                             value = draft,
                             onValueChange = { keyDrafts[provider] = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("API-ключ $provider") },
-                            placeholder = { Text(if (saved) "Ключ сохранён — введи новый для замены" else "Вставь API-ключ") },
+                            label = { Text(tr("API-ключ $provider","$provider API key")) },
+                            placeholder = { Text(if (saved) tr("Ключ сохранён — введи новый для замены","Key saved. Enter a new one to replace it.") else tr("Вставь API-ключ","Enter API key")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -2520,18 +2477,18 @@ private fun SettingsPage(
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
                                 )
-                            ) { Text(if (checkingProviders[provider] == true) "Проверка…" else "Проверить и сохранить") }
+                            ) { Text(if (checkingProviders[provider] == true) tr("Проверка…","Checking…") else tr("Проверить и сохранить","Verify and save")) }
                             TextButton(
                                 onClick = { validateProviderKey(provider, secrets.read(provider).orEmpty()) },
                                 enabled = saved && checkingProviders[provider] != true
-                            ) { Text("Проверить") }
+                            ) { Text(tr("Проверить","Verify")) }
                             TextButton(onClick = {
                                 secrets.delete(provider)
                                 keyDrafts[provider] = ""
                                 savedKeyState[provider] = false
                                 availableModels.remove(provider)
                                 validationMessages.remove(provider)
-                            }, enabled = saved) { Text("Удалить") }
+                            }, enabled = saved) { Text(tr("Удалить","Delete")) }
                         }
                         validationMessages[provider]?.let { message ->
                             Text(
@@ -2668,4 +2625,12 @@ private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
             contentScale = ContentScale.Crop
         )
     }
+}
+
+private fun suggestedModelName(provider: String): String = when (provider) {
+    "DeepSeek" -> "deepseek-flash"
+    "Groq" -> "openai/gpt-oss-120b"
+    "OpenAI" -> "gpt-4o-mini"
+    "Claude" -> "claude-sonnet-4-5"
+    else -> "gemini-3.8-flash"
 }

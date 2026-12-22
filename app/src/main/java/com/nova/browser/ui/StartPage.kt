@@ -72,7 +72,7 @@ internal fun StartPage(
 ) {
     val p = LocalOptions.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val owner = LocalContext.current as? ComponentActivity
+    val owner = generateSequence(LocalContext.current) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<ComponentActivity>().firstOrNull()
     var active by remember { mutableStateOf(true) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -83,8 +83,8 @@ internal fun StartPage(
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(active) {
-        while (active) { now = System.currentTimeMillis(); delay(30000) }
+    LaunchedEffect(active, p.showNews) {
+        while (active && p.showNews) { now = System.currentTimeMillis(); delay(30000) }
     }
     var city by remember { mutableStateOf(false) }
     if (city) CityDialog({ city = false }) { update(p.withPlace(it)); city = false }

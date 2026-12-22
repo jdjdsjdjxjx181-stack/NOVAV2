@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.nova.browser.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -39,7 +41,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
@@ -1445,7 +1447,7 @@ private fun YukiPage(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("Выбери оттенок, который хорошо читается на тёмном фоне.","Choose a color with good contrast."), fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         replyColors.forEach { hex ->
                             Box(
                                 Modifier.size(32.dp).clip(CircleShape).background(colorFromHex(hex))
@@ -1995,18 +1997,7 @@ private fun AssistantConnectionDialog(
                     singleLine = true
                 )
                 if (availableModels.isNotEmpty()) {
-                    Text(tr("Модели, доступные по этому ключу","Models available with this key"), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                    availableModels.take(18).chunked(2).forEach { group ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            group.forEach { modelName ->
-                                FilterChip(
-                                    selected = model == modelName,
-                                    onClick = { model = modelName },
-                                    label = { Text(modelName, fontSize = 9.sp, maxLines = 1) }
-                                )
-                            }
-                        }
-                    }
+                    Choice(tr("Доступные модели","Available models"),model,availableModels.map { it to it }) {model=it}
                 }
                 OutlinedTextField(
                     value = apiKeyDraft,
@@ -2172,7 +2163,7 @@ private fun AssistantEditorDialog(
                 Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
                 Text(tr("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.","Choose the image first, then adjust the mouth position."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Text(tr("Цвет текста ответов","Reply text color"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
                         Box(
                             Modifier.size(26.dp).clip(CircleShape).background(colorFromHex(hex))
@@ -2362,7 +2353,7 @@ private fun SettingsPage(
         item {
             SettingsCard(title = tr("Оформление","Appearance"), icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Акцентный цвет","Accent color"))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
                         Box(
                             Modifier.size(34.dp).clip(CircleShape).background(colorFromHex(hex))
@@ -2395,7 +2386,7 @@ private fun SettingsPage(
         item {
             SettingsCard(title = tr("Обои","Wallpaper"), icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onPickWallpaper,
                         colors = ButtonDefaults.buttonColors(
@@ -2422,19 +2413,8 @@ private fun SettingsPage(
                 }
                 val modelsForProvider = availableModels[preferences.provider].orEmpty()
                 if (modelsForProvider.isNotEmpty()) {
-                    Text(tr("Модели, доступные по ключу","Available models"), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        modelsForProvider.chunked(2).forEach { group ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                group.forEach { modelName ->
-                                    FilterChip(
-                                        selected = preferences.model == modelName,
-                                        onClick = { onPreferencesChange(preferences.copy(model = modelName)) },
-                                        label = { Text(modelName, fontSize = 9.sp, maxLines = 1) }
-                                    )
-                                }
-                            }
-                        }
+                    Choice(tr("Доступные модели","Available models"),preferences.model,modelsForProvider.map { it to it }) {
+                        onPreferencesChange(preferences.copy(model=it))
                     }
                 } else {
                     OutlinedTextField(
@@ -2544,8 +2524,7 @@ private fun SettingsPage(
                 6 -> item { Pane {
                     Text("NOVA "+com.nova.browser.BuildConfig.VERSION_NAME,style=MaterialTheme.typography.headlineSmall)
                     Text("Kotlin · Jetpack Compose · Android WebView")
-                    Line(tr("Проверить обновления","Check updates"),tr("Открыть выпуски на GitHub","Open GitHub releases"),Icons.Filled.OpenInNew,
-                        {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/releases")})
+                    UpdateCheck(open)
                     Line(tr("Сборки Android","Android builds"),"GitHub Actions",Icons.Filled.OpenInNew,
                         {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/actions")})
                 } }

@@ -2,7 +2,6 @@ package com.nova.browser.briefing
 
 import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import java.net.URLEncoder
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -27,7 +26,7 @@ enum class Feed(val label: String, val url: String, val domain: String) {
 }
 
 internal fun getText(url: String): String {
-    val connection = URL(url).openConnection() as HttpURLConnection
+    val connection = URI(url).toURL().openConnection() as HttpURLConnection
     return try {
         connection.connectTimeout = 7000
         connection.readTimeout = 9000
@@ -164,4 +163,29 @@ internal fun selectNews(rows: List<Story>, now: Long, filter: Topic): List<Story
     val topics = mutableSetOf<Topic>()
     return groups.map { it.first }.sortedByDescending { it in covered }
         .partition { topics.add(topic(it.category)) }.let { it.first + it.second }
+}
+
+internal fun releaseVersion(json: String): String? {
+    val rows = org.json.JSONArray(json)
+    for (i in 0 until rows.length()) {
+        val row = rows.getJSONObject(i)
+        if (!row.optBoolean("draft") && !row.optBoolean("prerelease")) return row.getString("tag_name")
+    }
+    return null
+}
+
+internal fun isNewer(remote: String, local: String): Boolean? {
+    fun parts(value: String): List<Int>? {
+        val pieces = value.trim().removePrefix("v").split('.')
+        if (pieces.size !in 2..3) return null
+        return pieces.map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
+    }
+    val a = parts(remote) ?: return null
+    val b = parts(local) ?: return null
+    for (i in 0..2) {
+        val x = a.getOrElse(i) { 0 }
+        val y = b.getOrElse(i) { 0 }
+        if (x != y) return x > y
+    }
+    return false
 }

@@ -13,6 +13,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk=[36], qualifiers="w360dp-h780dp-port-xxhdpi")
 class AndroidInterfaceTest {
     @get:Rule val compose = createComposeRule()
@@ -25,12 +26,16 @@ class AndroidInterfaceTest {
         }
     }
 
-    @Test fun homeAndChat() {
+    @Test fun cityPicker() {
         start(1f)
         compose.onNodeWithText("Поиск или адрес сайта").assertIsDisplayed()
-        compose.onNodeWithText("Погода").performScrollTo().performClick()
+        compose.onNodeWithText("Погода").assertIsDisplayed().performClick()
         compose.onNodeWithText("Название города").assertExists()
         compose.onNodeWithText("Закрыть").performClick()
+    }
+
+    @Test fun homeAndChat() {
+        start(1f)
         compose.onNodeWithContentDescription("Чат с помощником").performClick()
         compose.onAllNodesWithText("Юки").onFirst().assertExists()
     }

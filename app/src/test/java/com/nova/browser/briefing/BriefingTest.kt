@@ -29,4 +29,11 @@ class BriefingTest {
     }
     @Test(expected = IllegalArgumentException::class)
     fun noDtd() { parseFeed("<!DOCTYPE rss><rss/>",Feed.TASS) }
+    @Test fun onlyStableReleases() {
+        assertNull(releaseVersion("[]"))
+        assertEquals("v1.10.0",releaseVersion("""[{"tag_name":"v3","prerelease":true},{"tag_name":"v1.10.0"}]"""))
+        assertEquals(true,isNewer("v1.10.0","1.9.9"))
+        assertEquals(false,isNewer("1.0","1.0.0"))
+        assertNull(isNewer("nightly","1.0.0"))
+    }
 }

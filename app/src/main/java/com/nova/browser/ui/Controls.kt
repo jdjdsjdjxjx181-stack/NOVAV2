@@ -1,4 +1,5 @@
 package com.nova.browser.ui
+import kotlinx.coroutines.*
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -56,5 +57,45 @@ internal val LocalOptions = compositionLocalOf { NovaPreferences() }
                     trailingIcon = { if (key == value) Icon(Icons.Default.Check,null) })
             }
         }
+    }
+}
+
+@Composable
+internal fun UpdateCheck(open: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var tag by remember { mutableStateOf<String?>(null) }
+    val version = com.nova.browser.BuildConfig.VERSION_NAME
+    val status = when {
+        checking -> tr("Проверяю GitHub…","Checking GitHub…")
+        error -> tr("Проверка не удалась. Повторить","Check failed. Try again")
+        !checked -> "GitHub Releases"
+        tag == null -> tr("Стабильных выпусков пока нет","No stable releases yet")
+        else -> when (com.nova.browser.briefing.isNewer(tag.orEmpty(),version)) {
+            true -> tr("Доступна версия ","Update available: ") + tag
+            false -> tr("Более свежих выпусков нет","No newer stable release")
+            null -> tr("Последний выпуск: ","Latest release: ") + tag
+        }
+    }
+    Line(tr("Проверить обновления","Check updates"),status,Icons.Default.Refresh,{
+        if (!checking) {
+            checking = true
+            scope.launch {
+                try {
+                    tag = withContext(Dispatchers.IO) {
+                        com.nova.browser.briefing.releaseVersion(com.nova.browser.briefing.getText(
+                            "https://api.github.com/repos/jdjdsjdjxjx181-stack/NOVAV2/releases?per_page=30"))
+                    }
+                    checked = true
+                    error = false
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { error = true } finally { checking = false }
+            }
+        }
+    })
+    if (tag != null || error) TextButton({ open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/releases") }) {
+        Text(tr("Открыть выпуски","Open releases"))
     }
 }

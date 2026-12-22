@@ -95,14 +95,14 @@ internal fun CityPicker(close: () -> Unit, choose: (Place) -> Unit) {
 
 @Composable
 private fun conditions(code: Int, daylight: Boolean = true) = when (code) {
-    0 -> (if (daylight) Icons.Default.WbSunny else Icons.Default.DarkMode) to tr("Ясно","Clear")
+    0 -> (if (daylight) NovaIcons.WbSunny else NovaIcons.DarkMode) to tr("Ясно","Clear")
     1,2 -> Icons.Default.CloudQueue to tr("Малооблачно","Partly cloudy")
     3 -> Icons.Default.Cloud to tr("Пасмурно","Overcast")
     45,48 -> Icons.Default.BlurOn to tr("Туман","Fog")
     in 51..57 -> Icons.Default.Grain to tr("Морось","Drizzle")
     in 61..67, in 80..82 -> Icons.Default.Umbrella to tr("Дождь","Rain")
     in 71..77,85,86 -> Icons.Default.AcUnit to tr("Снег","Snow")
-    95,96,99 -> Icons.Default.Thunderstorm to tr("Гроза","Thunderstorm")
+    95,96,99 -> NovaIcons.Thunderstorm to tr("Гроза","Thunderstorm")
     else -> Icons.Default.CloudQueue to tr("Нет описания","Unknown")
 }
 
@@ -119,7 +119,7 @@ internal fun WeatherPanel(place: Place, data: Forecast?, failed: Boolean, busy: 
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(city,Modifier.weight(1f)) { Text(place.name, maxLines=2, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                IconButton(refresh,enabled = !busy) { Icon(Icons.Default.Refresh,tr("Обновить погоду","Refresh weather")) }
+                IconButton(refresh,enabled = !busy) { Icon(NovaIcons.Refresh,tr("Обновить погоду","Refresh weather")) }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (failed) Text(tr("Прогноз недоступен. Проверь подключение и повтори.","Forecast unavailable. Check connection and retry."))
@@ -129,7 +129,7 @@ internal fun WeatherPanel(place: Place, data: Forecast?, failed: Boolean, busy: 
                     tr("Ощущается как ${data.feels}°  ·  Осадки ${percent(data.hours.first().rain)}",
                        "Feels like ${data.feels}°  ·  Precipitation ${percent(data.hours.first().rain)}"),
                     symbol,{ expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,tr("Прогноз","Forecast"))
+                    Icon(if (expanded) NovaIcons.ExpandLess else NovaIcons.ExpandMore,tr("Прогноз","Forecast"))
                 }
                 if (expanded) {
                     val dayFormat = remember(lang) { DateTimeFormatter.ofPattern("EEE, d MMM",Locale.forLanguageTag(lang)) }

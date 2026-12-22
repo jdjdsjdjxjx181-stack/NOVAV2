@@ -1,0 +1,42 @@
+package com.nova.browser.ui
+
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+internal object NovaIcons {
+    private fun outline(name: String, data: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(pathData = PathParser().parsePathString(data).toNodes(), stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.7f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
+    val Favorite by lazy { outline("Favorite", "M12 21 3.8 13C-2 6 6 0 12 6.6 18 0 26 6 20.2 13Z") }
+    val SmartToy by lazy { outline("SmartToy", "M20 11a8 8 0 0 1-8 8H9l-6 3 1.5-6A8.5 8.5 0 1 1 20 11Z M8 10h8m-8 4h5") }
+    val History by lazy { outline("History", "M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l4 2") }
+    val Send by lazy { outline("Send", "M3 9 21 3l-6 18-3-9ZM12 12l9-9") }
+    val Settings by lazy { outline("Settings", "M10 2h4l.8 2.6 2 .9 2.5-1 2.1 3.4-1.8 2.2v3.7l1.8 2.3-2.1 3.4-2.5-1-2 .9L14 22h-4l-.8-2.6-2-.9-2.5 1-2.1-3.4 1.8-2.3v-3.7L2.6 8l2.1-3.5 2.5 1 2-.9Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0") }
+    val Close by lazy { outline("Close", "M5 5l14 14M5 19 19 5") }
+    val Delete by lazy { outline("Delete", "M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7") }
+    val Download by lazy { outline("Download", "M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6") }
+    val WbSunny by lazy { outline("WbSunny", "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1") }
+    val DarkMode by lazy { outline("DarkMode", "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z") }
+    val Mic by lazy { outline("Mic", "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6") }
+    val Cup by lazy { outline("Cup", "M4 5h13v9a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z M17 7h2a3.5 3.5 0 0 1 0 7h-2 M8 2h5") }
+    val Thunderstorm by lazy { outline("Thunderstorm", "M14 2 4 14h7l-1 8 10-13h-7Z") }
+    val Tab by lazy { outline("Tab", "M4 5h16v15H4ZM8 2h10M4 9h16") }
+    val Bookmark by lazy { outline("Bookmark", "M6 3H18V21L12 17L6 21Z") }
+    val Language by lazy { outline("Language", "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12ZM2 12H22M12 2Q3 12 12 22Q21 12 12 2") }
+    val Search by lazy { outline("Search", "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0ZM15 15L21 21") }
+    val ArrowBack by lazy { outline("ArrowBack", "M20 12H4M11 5L4 12L11 19") }
+    val ArrowForward by lazy { outline("ArrowForward", "M4 12H20M13 5L20 12L13 19") }
+    val Home by lazy { outline("Home", "M3 10L12 3L21 10V21H15V14H9V21H3Z") }
+    val Refresh by lazy { outline("Refresh", "M21 11A9 9 0 1 0 20 17M21 4V11H14") }
+    val Add by lazy { outline("Add", "M12 4V20M4 12H20") }
+    val ChevronRight by lazy { outline("ChevronRight", "M9 5L16 12L9 19") }
+    val ExpandMore by lazy { outline("ExpandMore", "M5 9L12 16L19 9") }
+    val ExpandLess by lazy { outline("ExpandLess", "M5 15L12 8L19 15") }
+    val Check by lazy { outline("Check", "M4 12L10 18L20 6") }
+    val OpenInNew by lazy { outline("OpenInNew", "M12 4H4V20H20V12M13 3H21V11M21 3L10 14") }
+    val SportsEsports by lazy { outline("SportsEsports", "M8 5H16Q20 5 21 13L22 18Q21 22 16 16H8Q3 22 2 18L3 13Q4 5 8 5ZM6 10H10M8 8V12M15 11H15.2M18 9H18.2") }
+    val Tune by lazy { outline("Tune", "M3 7H8M12 7H21M3 17H13M17 17H21M8 5H12V9H8ZM13 15H17V19H13Z") }
+    val Info by lazy { outline("Info", "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12ZM12 11V17M12 7V7.2") }
+}

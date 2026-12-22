@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -569,7 +571,7 @@ fun NovaApp() {
                                 onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
                                 onPageFinished = { tabId, url, title ->
                                     updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
-                                    if (preferences.saveHistory && tabs.any { it.id == tabId }) {
+                                    if (store.loadPreferences().saveHistory && tabs.any { it.id == tabId }) {
                                         store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
                                         history = store.loadHistory()
                                     }
@@ -602,6 +604,7 @@ fun NovaApp() {
                                 onToggleApiMode = { enabled -> setAssistantApiMode(activeAssistant.id, enabled) },
                                 onReplyTextColorChange = { hex -> saveAssistantProfile(activeAssistant.copy(replyTextHex = hex)) },
                                 onLocalPhrase = { addLocalPhrase(activeAssistant) },
+                                agents = { page = NovaPage.Assistants },
                                 sending = activeAssistantSending,
                                 error = activeChatError,
                                 onSend = ::sendChatMessage,
@@ -619,6 +622,7 @@ fun NovaApp() {
                             )
                             NovaPage.Library -> LibraryPage(
                                 history = history,
+                                games = { page = NovaPage.Tetris },
                                 bookmarks = bookmarks,
                                 panelAlpha = preferences.panelAlpha,
                                 onOpen = ::navigate,
@@ -734,33 +738,32 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
             .padding(horizontal = 10.dp, vertical = 7.dp)
             
             .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, Color(0x66C6B4FF), RoundedCornerShape(24.dp)),
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=.16f), RoundedCornerShape(24.dp)),
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
         tonalElevation = 0.dp
     ) {
         val items = listOf(
-            Triple(NovaPage.Browser,tr("Поиск","Search"),Icons.Filled.Language),
-            Triple(NovaPage.Yuki,tr("Чат","Chat"),Icons.Filled.SmartToy),
-            Triple(NovaPage.Library,tr("Архив","Library"),Icons.Filled.Bookmark),
-            Triple(NovaPage.Assistants,tr("Агенты","Agents"),Icons.Filled.Favorite),
-            Triple(NovaPage.Settings,tr("Меню","Menu"),Icons.Filled.Settings)
+            Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
+            Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
+            Triple(NovaPage.Assistants,tr("Агенты","Agents"),NovaIcons.Favorite),
+            Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
+            Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
         )
         items.forEach { (target, label, icon) ->
             val iconScale by animateFloatAsState(
                 targetValue = if (current == target) 1.08f else 1f,
-                animationSpec = tween(160),
+                animationSpec = tween(if (LocalOptions.current.animations) 240 else 0),
                 label = "navigationIconScale"
             )
             NavigationBarItem(
                 selected = current == target,
                 onClick = { onSelect(target) },
                 icon = {
-                    if (target == NovaPage.Yuki)
-                        Image(painterResource(R.drawable.yuki_avatar),label,Modifier.size(30.dp).clip(CircleShape).alpha(iconAlpha))
-                    else Icon(icon,label,Modifier.size(23.dp).scale(iconScale).alpha(iconAlpha))
+                    Icon(icon,label,Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha),
+                        tint = if (current == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.75f))
                 },
                 label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                alwaysShowLabel = false,
+                alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
                 )
@@ -801,8 +804,10 @@ private fun BrowserPage(
     onReload: () -> Unit
 ) {
     var address by remember(tab.id) { mutableStateOf(tab.url.takeUnless { it == "about:blank" }.orEmpty()) }
+    var focused by remember { mutableStateOf(false) }
     var tabMenu by remember { mutableStateOf(false) }
 
+    val latestVisit by rememberUpdatedState(onPageFinished)
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(tab.url) {
         address = tab.url.takeUnless { it == "about:blank" }.orEmpty()
@@ -817,11 +822,14 @@ private fun BrowserPage(
             }
             Box {
                 IconButton(onClick = { tabMenu = true }) {
-                    Icon(Icons.Filled.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
+                    Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
                 }
-                DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false }) {
+                DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false },
+                    shape = RoundedCornerShape(22.dp), containerColor = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=.16f))) {
                     tabs.forEach { item ->
                         DropdownMenuItem(
+                            leadingIcon = { Icon(NovaIcons.Tab,null,tint=if(item.id==tab.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(.6f)) },
                             text = {
                                 Column {
                                     Text(item.title.ifBlank { "Новая вкладка" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -831,7 +839,7 @@ private fun BrowserPage(
                             onClick = { onSelectTab(item.id); tabMenu = false },
                             trailingIcon = {
                                 IconButton(onClick = { onCloseTab(item.id); tabMenu = false }) {
-                                    Icon(Icons.Filled.Close, contentDescription = tr("Закрыть вкладку","Close tab"), modifier = Modifier.size(18.dp))
+                                    Icon(NovaIcons.Close, contentDescription = tr("Закрыть вкладку","Close tab"), modifier = Modifier.size(18.dp))
                                 }
                             }
                         )
@@ -840,28 +848,29 @@ private fun BrowserPage(
                     DropdownMenuItem(text = { Text(tr("+ Новая вкладка","+ New tab")) }, onClick = { onNewTab(); tabMenu = false })
                 }
             }
-            IconButton(onClick = onOpenAssistant) { Icon(Icons.Filled.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
-            IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = tr("Новая вкладка","New tab")) }
+            IconButton(onClick = onOpenAssistant) { Icon(NovaIcons.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
+            IconButton(onClick = onNewTab) { Icon(NovaIcons.Add, contentDescription = tr("Новая вкладка","New tab")) }
         }
 
         if (tab.url != "about:blank") {
             Surface(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-                shape = RoundedCornerShape(cornerRadius.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                shape = CircleShape,
+                shadowElevation = if (focused) 8.dp else 1.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.16f))
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                    Icon(NovaIcons.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                     OutlinedTextField(
                         value = address,
                         onValueChange = { address = it },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                         singleLine = true,
                         placeholder = { Text(tr("Поиск или адрес сайта","Search or type a URL"), fontSize = 13.sp) },
-                        textStyle = MaterialTheme.typography.bodyMedium,
+                        textStyle = MaterialTheme.typography.bodyLarge,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
                             keyboard?.hide()
@@ -877,7 +886,7 @@ private fun BrowserPage(
                     IconButton(onClick = {
                         keyboard?.hide()
                         onAddressSubmit(address)
-                    }) { Icon(Icons.Filled.ArrowForward, contentDescription = tr("Перейти","Go"), tint = MaterialTheme.colorScheme.primary) }
+                    }) { Icon(NovaIcons.ArrowForward, contentDescription = tr("Перейти","Go"), tint = MaterialTheme.colorScheme.primary) }
                 }
             }
             Row(
@@ -885,11 +894,11 @@ private fun BrowserPage(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ToolButton(tr("Назад","Back"), Icons.Filled.ArrowBack, onBack, panelAlpha)
-                ToolButton(tr("Домой","Home"), Icons.Filled.Home, onHome, panelAlpha)
-                ToolButton(tr("Обновить","Reload"), Icons.Filled.Refresh, onReload, panelAlpha)
-                ToolButton(tr("Закладка","Bookmark"), Icons.Filled.Bookmark, onBookmark, panelAlpha)
-                ToolButton(tr("История","History"), Icons.Filled.History, onOpenLibrary, panelAlpha)
+                ToolButton(tr("Назад","Back"), NovaIcons.ArrowBack, onBack, panelAlpha)
+                ToolButton(tr("Домой","Home"), NovaIcons.Home, onHome, panelAlpha)
+                ToolButton(tr("Обновить","Reload"), NovaIcons.Refresh, onReload, panelAlpha)
+                ToolButton(tr("Закладка","Bookmark"), NovaIcons.Bookmark, onBookmark, panelAlpha)
+                ToolButton(tr("История","History"), NovaIcons.History, onOpenLibrary, panelAlpha)
             }
         }
 
@@ -910,7 +919,7 @@ private fun BrowserPage(
                             webViews[tab.id] ?: createWebView(
                                 context = viewContext,
                                 onUrlChanged = { url -> onUrlChanged(tab.id, url) },
-                                onVisitedPage = { url, title -> onPageFinished(tab.id, url, title) },
+                                onVisitedPage = { url, title -> latestVisit(tab.id, url, title) },
                                 onProgressChanged = { progress -> reportProgress(tab.id, progress) }
                             ).also { created ->
                                 webViews[tab.id] = created
@@ -1088,6 +1097,7 @@ private fun YukiPage(
     onOpenSettings: () -> Unit,
     onToggleApiMode: (Boolean) -> Unit,
     onReplyTextColorChange: (String) -> Unit,
+    agents: () -> Unit,
     onLocalPhrase: () -> Unit
 ) {
     var input by remember(assistant.id) { mutableStateOf("") }
@@ -1202,14 +1212,14 @@ private fun YukiPage(
                             onClick = onOpenSettings,
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Filled.Tune, contentDescription = tr("Настройки помощника","Assistant settings"), modifier = Modifier.size(17.dp))
+                            Icon(NovaIcons.Tune, contentDescription = tr("Настройки помощника","Assistant settings"), modifier = Modifier.size(17.dp))
                         }
                         IconButton(
                             onClick = onClear,
                             enabled = !sending,
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = tr("Очистить чат","Clear chat"), modifier = Modifier.size(17.dp))
+                            Icon(NovaIcons.Delete, contentDescription = tr("Очистить чат","Clear chat"), modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -1294,7 +1304,7 @@ private fun YukiPage(
                     if (fromUser) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Surface(
-                                modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(160)),
+                                modifier = Modifier.widthIn(max = 320.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = panelAlpha),
                                 shape = RoundedCornerShape(18.dp)
                             ) {
@@ -1314,7 +1324,7 @@ private fun YukiPage(
                                 mouthAnimationEnabled = assistant.mouthAnimationEnabled
                             )
                             Surface(
-                                modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(120)),
+                                modifier = Modifier.widthIn(max = 320.dp),
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                                 shape = RoundedCornerShape(18.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
@@ -1354,7 +1364,7 @@ private fun YukiPage(
                             mouthAnimationEnabled = assistant.mouthAnimationEnabled
                         )
                         Surface(
-                            modifier = Modifier.widthIn(max = 320.dp).animateContentSize(animationSpec = tween(120)),
+                            modifier = Modifier.widthIn(max = 320.dp),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
                             shape = RoundedCornerShape(18.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
@@ -1397,6 +1407,10 @@ private fun YukiPage(
             }
         }
 
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick=agents,modifier=Modifier.height(48.dp)) { Text(tr("Помощники","Assistants")) }
+            TextButton(onClick=onLocalPhrase,enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Фраза","Phrase")) }
+        }
         Surface(
             modifier = Modifier,
             color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
@@ -1426,9 +1440,6 @@ private fun YukiPage(
                         unfocusedContainerColor = Color.Transparent
                     )
                 )
-                TextButton(onClick = onLocalPhrase, enabled = !sending) {
-                    Text(tr("Фраза","Phrase"), fontSize = 12.sp)
-                }
                 IconButton(
                     onClick = {
                         if (input.isNotBlank() && !sending) {
@@ -1439,7 +1450,7 @@ private fun YukiPage(
                         }
                     },
                     enabled = input.isNotBlank() && !sending
-                ) { Icon(Icons.Filled.Send, contentDescription = tr("Отправить","Send"), tint = MaterialTheme.colorScheme.primary) }
+                ) { Icon(NovaIcons.Send, contentDescription = tr("Отправить","Send"), tint = MaterialTheme.colorScheme.primary) }
             }
         }
     }
@@ -1459,7 +1470,7 @@ private fun YukiPage(
                                     .clickable { replyColorDraft = hex },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (replyColorDraft.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
+                                if (replyColorDraft.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1694,6 +1705,7 @@ private fun StreamingQueueText(
 
 @Composable
 private fun LibraryPage(
+    games: () -> Unit,
     history: List<HistoryEntry>,
     bookmarks: List<Bookmark>,
     panelAlpha: Float,
@@ -1704,7 +1716,12 @@ private fun LibraryPage(
     var selected by remember { mutableStateOf("Закладки") }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(tr("Библиотека","Library"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val libraryContext = LocalContext.current
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick=games,modifier=Modifier.height(48.dp)) { Text(tr("Тетрис","Tetris")) }
+            OutlinedButton(onClick={libraryContext.openDownloads()},modifier=Modifier.height(48.dp)) { Text(tr("Загрузки","Downloads")) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selected == "Закладки", onClick = { selected = "Закладки" }, label = { Text(tr("Закладки (${bookmarks.size})","Bookmarks (${bookmarks.size})")) })
             FilterChip(selected = selected == "История", onClick = { selected = "История" }, label = { Text(tr("История (${history.size})","History (${history.size})")) })
         }
@@ -1718,7 +1735,7 @@ private fun LibraryPage(
                 if (bookmarks.isEmpty()) item { EmptyState(tr("Здесь пока нет закладок","No bookmarks yet"), tr("Нажми на значок закладки в браузере, чтобы сохранить сайт.","Tap the bookmark icon to save a page."), panelAlpha) }
                 items(bookmarks, key = { it.url }) { item ->
                     LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = {
-                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(Icons.Filled.Delete, contentDescription = tr("Удалить закладку","Remove bookmark")) }
+                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(NovaIcons.Delete, contentDescription = tr("Удалить закладку","Remove bookmark")) }
                     })
                 }
             } else {
@@ -1776,7 +1793,7 @@ private fun AssistantsPage(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.42f, 0.94f))
                 )
-            ) { Icon(Icons.Filled.Add, contentDescription = null); Text(tr("Создать","Create")) }
+            ) { Icon(NovaIcons.Add, contentDescription = null); Text(tr("Создать","Create")) }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
@@ -1806,14 +1823,14 @@ private fun AssistantsPage(
                                     Text("API", fontSize = 10.sp)
                                 }
                                 IconButton(onClick = { showYukiLockNotice = true }) {
-                                    Icon(Icons.Filled.Tune, contentDescription = "Характер и оформление Юки заблокированы")
+                                    Icon(NovaIcons.Tune, contentDescription = "Характер и оформление Юки заблокированы")
                                 }
                             } else {
                                 IconButton(onClick = { editing = profile }) {
-                                    Icon(Icons.Filled.Tune, contentDescription = tr("Настроить помощника","Edit assistant"))
+                                    Icon(NovaIcons.Tune, contentDescription = tr("Настроить помощника","Edit assistant"))
                                 }
                                 IconButton(onClick = { onDelete(profile.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = tr("Удалить","Delete"))
+                                    Icon(NovaIcons.Delete, contentDescription = tr("Удалить","Delete"))
                                 }
                             }
                         }
@@ -1929,7 +1946,7 @@ private fun AssistantConnectionDialog(
                         Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = Color(0xFFCAB6FF), modifier = Modifier.size(25.dp))
+                        Icon(NovaIcons.SmartToy, contentDescription = null, tint = Color(0xFFCAB6FF), modifier = Modifier.size(25.dp))
                         Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(tr("Текущий провайдер","Current provider"), fontSize = 10.sp, color = Color(0xFFD4C8F6))
                             Text(provider, color = Color.White, fontWeight = FontWeight.Bold)
@@ -1939,7 +1956,7 @@ private fun AssistantConnectionDialog(
                                 color = if (keySaved) Color(0xFF9DEBC0) else Color(0xFFD4C8F6)
                             )
                         }
-                        if (provider == profile.provider) Icon(Icons.Filled.Check, contentDescription = tr("Активный провайдер","Active provider"), tint = Color(0xFFBFA6FF))
+                        if (provider == profile.provider) Icon(NovaIcons.Check, contentDescription = tr("Активный провайдер","Active provider"), tint = Color(0xFFBFA6FF))
                     }
                 }
                 Text(tr("Доступные провайдеры","Available providers"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1967,10 +1984,10 @@ private fun AssistantConnectionDialog(
                         ) {
                             Icon(
                                 when (option) {
-                                    "Google Gemini" -> Icons.Filled.Language
-                                    "OpenAI" -> Icons.Filled.Tune
-                                    "Groq" -> Icons.Filled.SportsEsports
-                                    else -> Icons.Filled.SmartToy
+                                    "Google Gemini" -> NovaIcons.Language
+                                    "OpenAI" -> NovaIcons.Tune
+                                    "Groq" -> NovaIcons.SportsEsports
+                                    else -> NovaIcons.SmartToy
                                 },
                                 contentDescription = null,
                                 tint = if (selected) Color(0xFFE6D9FF) else Color(0xFFB7A7E8),
@@ -1989,7 +2006,7 @@ private fun AssistantConnectionDialog(
                                     color = Color(0xFFD0C5EE)
                                 )
                             }
-                            if (selected) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFFD3BFFF))
+                            if (selected) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFFD3BFFF))
                         }
                     }
                 }
@@ -2175,7 +2192,7 @@ private fun AssistantEditorDialog(
                                 .clickable { replyTextHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (replyTextHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
+                            if (replyTextHex.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -2299,13 +2316,13 @@ private fun SettingsPage(
     var chooseCity by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     val sections = listOf(
-        tr("Основные","General") to Icons.Filled.Tune,
+        tr("Основные","General") to NovaIcons.Tune,
         tr("Внешний вид","Appearance") to Icons.Filled.Palette,
-        tr("ИИ и помощники","AI and assistants") to Icons.Filled.SmartToy,
-        tr("Юки","Yuki") to Icons.Filled.Favorite,
-        tr("Браузер","Browser") to Icons.Filled.Language,
+        tr("ИИ и помощники","AI and assistants") to NovaIcons.SmartToy,
+        tr("Юки","Yuki") to NovaIcons.Favorite,
+        tr("Браузер","Browser") to NovaIcons.Language,
         tr("Погода и новости","Weather and news") to Icons.Filled.CloudQueue,
-        tr("О приложении","About") to Icons.Filled.Info
+        tr("О приложении","About") to NovaIcons.Info
     )
     val hints = listOf(
         tr("Тема, язык и запуск","Theme, language and startup"),
@@ -2327,7 +2344,7 @@ private fun SettingsPage(
         dismissButton={TextButton({reset=false}){Text(tr("Отмена","Cancel"))}})
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=8.dp)) {
-            if(section>=0) IconButton({section=-1}) { Icon(Icons.Filled.ArrowBack,tr("Назад","Back")) }
+            if(section>=0) IconButton({section=-1}) { Icon(NovaIcons.ArrowBack,tr("Назад","Back")) }
             Text(sections.getOrNull(section)?.first ?: tr("Настройки","Settings"),fontWeight=FontWeight.Bold,fontSize=24.sp)
         }
         key(section) {
@@ -2347,7 +2364,7 @@ private fun SettingsPage(
                         Choice(tr("Язык интерфейса","Interface language"),p.language,listOf("ru" to "Русский","en" to "English")) {change(p.copy(language=it))}
                         Choice(tr("Стартовая страница","Start page"),p.startPage,listOf("nova" to "NOVA","search" to p.searchEngine)) {change(p.copy(startPage=it))}
                         Toggle(tr("Возвращаться на главную после последней страницы","Return home after the last page"),p.backHome) {change(p.copy(backHome=it))}
-                        Line(tr("Сбросить настройки","Reset preferences"),icon=Icons.Filled.Refresh,onClick={reset=true})
+                        Line(tr("Сбросить настройки","Reset preferences"),icon=NovaIcons.Refresh,onClick={reset=true})
                     }
                 }
                 1 -> {
@@ -2368,7 +2385,7 @@ private fun SettingsPage(
                                 .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = tr("Выбран цвет","Selected color"), tint = Color.White, modifier = Modifier.size(17.dp))
+                            if (preferences.accentHex.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран цвет","Selected color"), tint = Color.White, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -2391,7 +2408,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = tr("Обои","Wallpaper"), icon = Icons.Filled.Favorite, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("Обои","Wallpaper"), icon = NovaIcons.Favorite, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -2409,11 +2426,11 @@ private fun SettingsPage(
                 }
                 2 -> {
                     item { Pane {
-                        Line(tr("Помощники","Assistants"),tr("Выбрать или создать профиль","Choose or create a profile"),Icons.Filled.SmartToy,openAgents)
-                        Line(tr("Подключение текущего помощника","Current assistant connection"),tr("Ключ, провайдер и модель","Key, provider and model"),Icons.Filled.Tune,{connect(p.assistantId)})
+                        Line(tr("Помощники","Assistants"),tr("Выбрать или создать профиль","Choose or create a profile"),NovaIcons.SmartToy,openAgents)
+                        Line(tr("Подключение текущего помощника","Current assistant connection"),tr("Ключ, провайдер и модель","Key, provider and model"),NovaIcons.Tune,{connect(p.assistantId)})
                     } }
         item {
-            SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = Icons.Filled.SmartToy, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = NovaIcons.SmartToy, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».","Defaults apply to new assistants. Edit existing profiles in Assistants."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 Choice(tr("Провайдер по умолчанию","Default provider"),preferences.provider,providers.map { it to it }) { provider ->
                     onPreferencesChange(preferences.copy(provider=provider,model=suggestedModelName(provider)))
@@ -2437,7 +2454,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = tr("API-ключи","API keys"), icon = Icons.Filled.Tune, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("API-ключи","API keys"), icon = NovaIcons.Tune, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
@@ -2503,19 +2520,19 @@ private fun SettingsPage(
                     Toggle(tr("Движения Юки","Yuki motion"),p.yukiMotion){change(p.copy(yukiMotion=it))}
                     Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}
                     SliderLine(tr("Темп печати","Typing speed"),yuki.typingSpeedMs.toFloat(),10f..70f,{saveYuki(yuki.copy(typingSpeedMs=it.toInt()))},"${yuki.typingSpeedMs} ms")
-                    Line(tr("Подключение Юки","Yuki connection"),yuki.provider,Icons.Filled.Tune,{connect("yuki")})
+                    Line(tr("Подключение Юки","Yuki connection"),yuki.provider,NovaIcons.Tune,{connect("yuki")})
                 } }
                 4 -> {
                     item { Pane {
                         Choice(tr("Поисковая система","Search engine"),p.searchEngine,engines.map { it to it }) {change(p.copy(searchEngine=it))}
                         Toggle(tr("Сохранять историю","Save browsing history"),p.saveHistory){change(p.copy(saveHistory=it))}
-                        Line(tr("История и закладки","History and bookmarks"),icon=Icons.Filled.History,onClick=library)
-                        Line(tr("Загрузки","Downloads"),icon=Icons.Filled.Download,onClick={context.openDownloads()})
+                        Line(tr("История и закладки","History and bookmarks"),icon=NovaIcons.History,onClick=library)
+                        Line(tr("Загрузки","Downloads"),icon=NovaIcons.Download,onClick={context.openDownloads()})
                     } }
                     item { Text(tr("Открытые вкладки","Open tabs"),fontWeight=FontWeight.Bold) }
                     items(tabs,key={it.id}) { tab ->
-                        Pane { Line(tab.title,icon=Icons.Filled.Tab,onClick={selectTab(tab.id)}) {
-                            IconButton({closeTab(tab.id)}) {Icon(Icons.Filled.Close,tr("Закрыть вкладку","Close tab"))}
+                        Pane { Line(tab.title,icon=NovaIcons.Tab,onClick={selectTab(tab.id)}) {
+                            IconButton({closeTab(tab.id)}) {Icon(NovaIcons.Close,tr("Закрыть вкладку","Close tab"))}
                         } }
                     }
                 }
@@ -2532,7 +2549,7 @@ private fun SettingsPage(
                     Text("NOVA "+com.nova.browser.BuildConfig.VERSION_NAME,style=MaterialTheme.typography.headlineSmall)
                     Text("Kotlin · Jetpack Compose · Android WebView")
                     UpdateCheck(open)
-                    Line(tr("Сборки Android","Android builds"),"GitHub Actions",Icons.Filled.OpenInNew,
+                    Line(tr("Сборки Android","Android builds"),"GitHub Actions",NovaIcons.OpenInNew,
                         {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/actions")})
                 } }
             }

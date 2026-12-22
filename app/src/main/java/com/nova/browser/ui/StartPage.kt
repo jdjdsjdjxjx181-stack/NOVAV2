@@ -130,15 +130,15 @@ internal fun StartPage(
                         Text("${assistant.name} · $status",style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     }
                 }
-                IconButton(connection) { Icon(Icons.Default.Tune,tr("Настройки ИИ","AI connection")) }
+                IconButton(connection) { Icon(NovaIcons.Tune,tr("Настройки ИИ","AI connection")) }
             }
         }
         item("search") {
             TextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
-                shape=RoundedCornerShape(p.cornerRadius.dp),
+                shape=RoundedCornerShape(50),
                 placeholder={ Text(tr("Поиск или адрес сайта","Search or type a URL"),maxLines=1,overflow=TextOverflow.Ellipsis) },
-                leadingIcon={ Icon(Icons.Default.Search,null) },
-                trailingIcon={ IconButton(::submit,enabled=query.isNotBlank()) { Icon(Icons.Default.ArrowForward,tr("Перейти","Go")) } },
+                leadingIcon={ Icon(NovaIcons.Search,null) },
+                trailingIcon={ IconButton(::submit,enabled=query.isNotBlank()) { Icon(NovaIcons.ArrowForward,tr("Перейти","Go")) } },
                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit()}),
                 colors=TextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,
                     focusedContainerColor=MaterialTheme.colorScheme.surface,focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
@@ -186,8 +186,8 @@ internal fun StartPage(
         }
         item("tools") {
             Pane {
-                Line(tr("Закладки и история","Bookmarks and history"),icon=Icons.Default.Bookmark,onClick=library)
-                Line(tr("Тетрис","Tetris"),icon=Icons.Default.SportsEsports,onClick=game)
+                Line(tr("Закладки и история","Bookmarks and history"),icon=NovaIcons.Bookmark,onClick=library)
+                Line(tr("Тетрис","Tetris"),icon=NovaIcons.SportsEsports,onClick=game)
             }
         }
     }
@@ -207,7 +207,7 @@ internal fun StartPage(
     }
     Pane {
         Line(tr("Быстрый доступ","Quick access"),onClick={more=!more}) {
-            Icon(if(more) Icons.Default.ExpandLess else Icons.Default.ExpandMore,tr("Сайты","Sites"))
+            Icon(if(more) NovaIcons.ExpandLess else NovaIcons.ExpandMore,tr("Сайты","Sites"))
         }
         val count = if(androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f) 3 else 4
         (if(more) sites else sites.take(count)).chunked(count).forEach { group ->

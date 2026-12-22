@@ -31,7 +31,7 @@ internal val LocalOptions = compositionLocalOf { NovaPreferences() }
 }
 
 @Composable internal fun Line(title: String, subtitle: String = "", icon: ImageVector? = null,
-    onClick: () -> Unit, end: @Composable () -> Unit = { Icon(Icons.Default.ChevronRight,null) }) {
+    onClick: () -> Unit, end: @Composable () -> Unit = { Icon(NovaIcons.ChevronRight,null) }) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (icon != null) Icon(icon,null,tint = MaterialTheme.colorScheme.primary)
@@ -51,12 +51,12 @@ internal val LocalOptions = compositionLocalOf { NovaPreferences() }
     var open by remember { mutableStateOf(false) }
     Box {
         Line(title, options.firstOrNull { it.first == value }?.second ?: value, onClick = { open = true }) {
-            Icon(Icons.Default.ExpandMore, null)
+            Icon(NovaIcons.ExpandMore, null)
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             options.forEach { (key,label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; change(key) },
-                    trailingIcon = { if (key == value) Icon(Icons.Default.Check,null) })
+                    trailingIcon = { if (key == value) Icon(NovaIcons.Check,null) })
             }
         }
     }
@@ -81,7 +81,7 @@ internal fun UpdateCheck(open: (String) -> Unit) {
             null -> tr("Последний выпуск: ","Latest release: ") + tag
         }
     }
-    Line(tr("Проверить обновления","Check updates"),status,Icons.Default.Refresh,{
+    Line(tr("Проверить обновления","Check updates"),status,NovaIcons.Refresh,{
         if (!checking) {
             checking = true
             scope.launch {

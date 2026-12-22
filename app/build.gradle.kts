@@ -64,6 +64,7 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
 }
 

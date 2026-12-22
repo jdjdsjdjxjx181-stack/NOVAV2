@@ -2313,7 +2313,10 @@ private fun SettingsPage(
         "NOVA · "+com.nova.browser.BuildConfig.VERSION_NAME
     )
     BackHandler(enabled=section>=0) { section=-1 }
-    if (chooseCity) CityDialog({chooseCity=false}) { change(p.withPlace(it)); chooseCity=false }
+    if (chooseCity) {
+        CityPicker({chooseCity=false}) { change(p.withPlace(it)); chooseCity=false }
+        return
+    }
     if (reset) AlertDialog(onDismissRequest={reset=false},title={Text(tr("Сбросить настройки?","Reset preferences?"))},
         text={Text(tr("Ключи, история и профили сохранятся.","Keys, history and profiles will be kept."))},
         confirmButton={TextButton({onReset();reset=false}){Text(tr("Сбросить","Reset"))}},

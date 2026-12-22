@@ -87,7 +87,10 @@ internal fun StartPage(
         while (active && p.showNews) { now = System.currentTimeMillis(); delay(30000) }
     }
     var city by remember { mutableStateOf(false) }
-    if (city) CityDialog({ city = false }) { update(p.withPlace(it)); city = false }
+    if (city) {
+        CityPicker({ city = false }) { update(p.withPlace(it)); city = false }
+        return
+    }
     val place = Place(p.locationName,p.latitude,p.longitude)
     val weather = section(place,p.showWeather && place.name.isNotEmpty(),active) { parseForecast(getText(forecastUrl(place))) }
     val news = section(p.newsSource,p.showNews,active) {

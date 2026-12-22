@@ -31,7 +31,7 @@ import kotlin.math.round
 internal fun NovaPreferences.withPlace(place: Place) = copy(locationName = place.name, latitude = place.lat, longitude = place.lon)
 
 @Composable
-internal fun CityDialog(close: () -> Unit, choose: (Place) -> Unit) {
+internal fun CityPicker(close: () -> Unit, choose: (Place) -> Unit) {
     val context = LocalContext.current
     val lang = LocalOptions.current.language
     var query by remember { mutableStateOf("") }
@@ -59,10 +59,16 @@ internal fun CityDialog(close: () -> Unit, choose: (Place) -> Unit) {
     }
     val empty = tr("Город не найден. Уточни название.","City not found. Try a different spelling.")
     val offline = tr("Не удалось загрузить список городов. Проверь интернет.","Cannot load cities. Check your connection.")
-    AlertDialog(onDismissRequest = close, title = { Text(tr("Город","City")) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+    androidx.activity.compose.BackHandler(onBack = close)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Город","City"),Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = close) { Text(tr("Закрыть","Close")) }
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it; results = emptyList(); error = "" },
-                enabled = !busy, singleLine = true, label = { Text(tr("Название города","City name")) })
+                modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(tr("Название города","City name")) })
             TextButton(enabled = !busy && query.trim().length >= 2, onClick = {
                 error = ""
                 busy = true
@@ -84,7 +90,7 @@ internal fun CityDialog(close: () -> Unit, choose: (Place) -> Unit) {
             Text(tr("Open-Meteo получит название города при поиске или округлённые координаты для прогноза. Фоновое отслеживание выключено.",
                 "Open-Meteo receives your city search or rounded coordinates for forecasts. No background tracking."),style=MaterialTheme.typography.bodySmall)
         }
-    },confirmButton = { TextButton(onClick = close) { Text(tr("Закрыть","Close")) } })
+    }
 }
 
 @Composable

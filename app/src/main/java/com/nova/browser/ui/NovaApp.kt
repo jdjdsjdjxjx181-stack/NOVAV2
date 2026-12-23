@@ -198,6 +198,9 @@ fun NovaApp() {
 
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
+    var shelf by remember { mutableStateOf(false) }
+    val previews = remember { TabPreviews() }
+    val reviewing = page == NovaPage.Browser && shelf
     var cupOrigin by remember { mutableStateOf(NovaPage.Library) }
     var connectionAssistantId by remember { mutableStateOf<String?>(null) }
     var tabs by remember { mutableStateOf(listOf(BrowserTab(url = if (preferences.startPage == "search") BrowserUtils.homeUrl(preferences.searchEngine) else "about:blank"))) }
@@ -250,6 +253,7 @@ fun NovaApp() {
     }
 
     fun openNewTab(url: String = "about:blank") {
+        shelf = false
         val tab = BrowserTab(url = url, title = "Новая вкладка")
         tabs = tabs + tab
         activeTabId = tab.id
@@ -257,6 +261,8 @@ fun NovaApp() {
     }
 
     fun navigate(url: String) {
+        shelf = false
+        previews.forget(activeTabId)
         if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
             webViews[activeTabId]?.let { view ->
                 view.stopLoading()
@@ -272,6 +278,7 @@ fun NovaApp() {
     }
 
     fun closeTab(tabId: String) {
+        previews.forget(tabId)
         progressByTab.remove(tabId)
         webViews.remove(tabId)?.let { view ->
             runCatching {
@@ -517,6 +524,8 @@ fun NovaApp() {
 
     val density = LocalDensity.current
     val editing = WindowInsets.ime.getBottom(density) > 0
+    val sample = page == NovaPage.CompanionRoom || reviewing ||
+        (page == NovaPage.Browser && activeTab.url != "about:blank")
     CompositionLocalProvider(LocalOptions provides preferences.copy(animations = preferences.animations && android.animation.ValueAnimator.areAnimatorsEnabled()),
         LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
     MaterialTheme(colorScheme = colors, shapes = androidx.compose.material3.Shapes(
@@ -524,21 +533,24 @@ fun NovaApp() {
         large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp))) {
         NovaGreeting {
             Scaffold(
+                modifier = if (sample) Modifier.neonSky() else Modifier,
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    if (!editing) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha, onSelect = { page = it })
+                    if (!editing) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha,
+                        glass = sample, onSelect = {
+                            if (it == NovaPage.Browser) shelf = false
+                            page = it
+                        })
                 }
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(backgroundGradient)
-                        )
+                        .then(if (sample) Modifier else Modifier.background(Brush.verticalGradient(backgroundGradient)))
                         .padding(innerPadding).consumeWindowInsets(innerPadding)
                 ) {
-                    if (preferences.wallpaperUri != null) {
+                    if (preferences.wallpaperUri != null && !sample) {
                     WallpaperLayer(preferences.wallpaperUri, blurRadius = 14.dp)
                     Box(
                         Modifier.fillMaxSize().background(
@@ -558,7 +570,11 @@ fun NovaApp() {
                             .imePadding()
                     ) {
                         when (page) {
-                            NovaPage.Browser -> BrowserPage(
+                            NovaPage.Browser -> if (reviewing) {
+                                TabShelf(tabs, activeTabId, previews::get,
+                                    select = { activeTabId = it; shelf = false },
+                                    close = ::closeTab, newTab = { openNewTab() }, dismiss = { shelf = false })
+                            } else BrowserPage(
                                 tab = activeTab,
                                 tabs = tabs,
                                 searchEngine = preferences.searchEngine,
@@ -572,16 +588,24 @@ fun NovaApp() {
                                 panelAlpha = preferences.panelAlpha,
                                 cornerRadius = preferences.cornerRadius,
                                 onAddressSubmit = ::navigate,
-                                onNewTab = { openNewTab() },
-                                onSelectTab = { activeTabId = it },
-                                onCloseTab = ::closeTab,
+                                onNewTab = {
+                                    if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
+                                    openNewTab()
+                                },
+                                onShowTabs = {
+                                    if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
+                                    shelf = true
+                                },
                                 onBookmark = ::addCurrentBookmark,
                                 onQuickLink = ::navigate,
                                 onOpenTetris = { page = NovaPage.Tetris },
                                 onOpenAssistant = { page = NovaPage.Yuki },
                                 onOpenLibrary = { page = NovaPage.Library },
                                 onOpenConnection = { connectionAssistantId = activeAssistant.id },
-                                onUrlChanged = { tabId, url -> updateTab(tabId) { it.copy(url = url) } },
+                                onUrlChanged = { tabId, url ->
+                                    previews.forget(tabId)
+                                    updateTab(tabId) { it.copy(url = url) }
+                                },
                                 onPageFinished = { tabId, url, title ->
                                     updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
                                     if (store.loadPreferences().saveHistory && tabs.any { it.id == tabId }) {
@@ -771,7 +795,18 @@ fun NovaApp() {
 }
 
 @Composable
-private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
+private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, glass: Boolean, onSelect: (NovaPage) -> Unit) {
+    val items = listOf(
+        Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
+        Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
+        Triple(NovaPage.CompanionRoom,tr("Моя Юки","My Yuki"),NovaIcons.Favorite),
+        Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
+        Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
+    )
+    if (glass) {
+        GlassDock(current, items, NovaPage.CompanionRoom, iconAlpha, onSelect)
+        return
+    }
     NavigationBar(
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -780,13 +815,6 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
         tonalElevation = 0.dp
     ) {
-        val items = listOf(
-            Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
-            Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
-            Triple(NovaPage.CompanionRoom,tr("Моя Юки","My Yuki"),NovaIcons.Favorite),
-            Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
-            Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
-        )
         items.forEach { (target, label, icon) ->
             val iconScale by animateFloatAsState(
                 targetValue = if (current == target) 1.08f else 1f,
@@ -826,8 +854,7 @@ private fun BrowserPage(
     cornerRadius: Float,
     onAddressSubmit: (String) -> Unit,
     onNewTab: () -> Unit,
-    onSelectTab: (String) -> Unit,
-    onCloseTab: (String) -> Unit,
+    onShowTabs: () -> Unit,
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
     onOpenTetris: () -> Unit,
@@ -841,109 +868,33 @@ private fun BrowserPage(
     onHome: () -> Unit,
     onReload: () -> Unit
 ) {
-    var address by remember(tab.id) { mutableStateOf(tab.url.takeUnless { it == "about:blank" }.orEmpty()) }
-    var focused by remember { mutableStateOf(false) }
-    var tabMenu by remember { mutableStateOf(false) }
-
     val latestVisit by rememberUpdatedState(onPageFinished)
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(tab.url) {
-        address = tab.url.takeUnless { it == "about:blank" }.orEmpty()
-    }
-
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    val pageOpen = tab.url != "about:blank"
+    val ime = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (pageOpen) {
+            key(tab.id) {
+                BrowserAddress(tab.url, tabs.size, recent, onAddressSubmit, onReload, onShowTabs, onNewTab)
+            }
+        } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BrandMark(size = 34.dp)
             Column(Modifier.weight(1f)) {
                 Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                 Text("$searchEngine  ·  " + tr("Вкладок: ","Tabs: ") + tabs.size, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
             }
-            Box {
-                IconButton(onClick = { tabMenu = true }) {
-                    Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
-                }
-                DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false },
-                    shape = RoundedCornerShape(22.dp), containerColor = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=.16f))) {
-                    tabs.forEach { item ->
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(NovaIcons.Tab,null,tint=if(item.id==tab.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(.6f)) },
-                            text = {
-                                Column {
-                                    Text(item.title.ifBlank { "Новая вкладка" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.url, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            },
-                            onClick = { onSelectTab(item.id); tabMenu = false },
-                            trailingIcon = {
-                                IconButton(onClick = { onCloseTab(item.id); tabMenu = false }) {
-                                    Icon(NovaIcons.Close, contentDescription = tr("Закрыть вкладку","Close tab"), modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                    DropdownMenuItem(text = { Text(tr("+ Новая вкладка","+ New tab")) }, onClick = { onNewTab(); tabMenu = false })
-                }
+            IconButton(onClick = onShowTabs) {
+                Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
             }
             IconButton(onClick = onOpenAssistant) { Icon(NovaIcons.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
             IconButton(onClick = onNewTab) { Icon(NovaIcons.Add, contentDescription = tr("Новая вкладка","New tab")) }
         }
 
-        if (tab.url != "about:blank") {
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha.coerceIn(.60f,1f)),
-                shape = CircleShape,
-                shadowElevation = if (focused) 8.dp else 1.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.16f))
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(NovaIcons.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it },
-                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-                        singleLine = true,
-                        placeholder = { Text(tr("Поиск или адрес сайта","Search or type a URL"), fontSize = 13.sp) },
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = {
-                            keyboard?.hide()
-                            onAddressSubmit(address)
-                        }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
-                        )
-                    )
-                    IconButton(onClick = {
-                        keyboard?.hide()
-                        onAddressSubmit(address)
-                    }) { Icon(NovaIcons.ArrowForward, contentDescription = tr("Перейти","Go"), tint = MaterialTheme.colorScheme.primary) }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ToolButton(tr("Назад","Back"), NovaIcons.ArrowBack, onBack, panelAlpha)
-                ToolButton(tr("Домой","Home"), NovaIcons.Home, onHome, panelAlpha)
-                ToolButton(tr("Обновить","Reload"), NovaIcons.Refresh, onReload, panelAlpha)
-                ToolButton(tr("Закладка","Bookmark"), NovaIcons.Bookmark, onBookmark, panelAlpha)
-                ToolButton(tr("История","History"), NovaIcons.History, onOpenLibrary, panelAlpha)
-            }
         }
-
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             color = Color.Transparent,
-            shape = RoundedCornerShape(if (tab.url == "about:blank") 0.dp else cornerRadius.dp)
+            shape = RoundedCornerShape(if (pageOpen) cornerRadius.coerceIn(20f,24f).dp else 0.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
@@ -981,6 +932,7 @@ private fun BrowserPage(
             }
             }
         }
+        if (pageOpen && !ime) WebTools(onBack, onHome, onBookmark, onOpenLibrary)
     }
 }
 
@@ -1015,100 +967,12 @@ private fun createWebView(
                 view.clearHistory()
                 return
             }
-            val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
-            val isGoogleSearch = host.matches(Regex("^(www\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?$"))
-            val isDuckSearch = host == "duck.com" || host == "duckduckgo.com" || host.endsWith(".duckduckgo.com")
-            val isBingSearch = host == "bing.com" || host == "www.bing.com"
-            if (isGoogleSearch || isDuckSearch || isBingSearch) {
-                view.evaluateJavascript(
-                    """
-                    (function() {
-                        var selectors = [
-                            '[role="search"]',
-                            'form#search_form', '#search_form',
-                            'form#sb_form', '#sb_form',
-                            'form#tsf', '#tsf',
-                            'form#searchform', '#searchform',
-                            'form[action*="/search"]'
-                        ];
-                        var searchSelector = selectors.join(',');
-
-                        function setImportant(element, property, value) {
-                            if (element.style.getPropertyValue(property) !== value ||
-                                element.style.getPropertyPriority(property) !== 'important') {
-                                element.style.setProperty(property, value, 'important');
-                            }
-                        }
-
-                        function hideProviderSearch(root) {
-                            if (!root || !root.querySelectorAll) return;
-
-                            var candidates = [];
-                            if (root.nodeType === 1 && root.matches && root.matches(searchSelector)) {
-                                candidates.push(root);
-                            }
-                            Array.prototype.forEach.call(root.querySelectorAll(searchSelector), function(searchForm) {
-                                candidates.push(searchForm);
-                            });
-
-                            candidates.forEach(function(searchForm) {
-                                setImportant(searchForm, 'display', 'none');
-                                setImportant(searchForm, 'visibility', 'hidden');
-                                setImportant(searchForm, 'height', '0');
-                                setImportant(searchForm, 'min-height', '0');
-                                setImportant(searchForm, 'margin', '0');
-                                setImportant(searchForm, 'padding', '0');
-                            });
-                        }
-
-                        hideProviderSearch(document);
-                        if (!window.__novaSearchObserver && document.documentElement) {
-                            window.__novaSearchObserver = new MutationObserver(function(mutations) {
-                                mutations.forEach(function(mutation) {
-                                    if (mutation.type === 'childList') {
-                                        Array.prototype.forEach.call(mutation.addedNodes, function(node) {
-                                            hideProviderSearch(node);
-                                        });
-                                    } else if (mutation.type === 'attributes') {
-                                        hideProviderSearch(mutation.target);
-                                    }
-                                });
-                            });
-                            window.__novaSearchObserver.observe(document.documentElement, {
-                                childList: true,
-                                subtree: true,
-                                attributes: true,
-                                attributeFilter: ['class', 'style', 'id', 'role', 'action']
-                            });
-                        }
-                    })();
-                    """.trimIndent(),
-                    null
-                )
-            }
             onVisitedPage(url, view.title.orEmpty())
         }
     }
     webChromeClient = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             onProgressChanged(newProgress.coerceIn(0, 100))
-        }
-    }
-}
-
-@Composable
-private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, panelAlpha: Float) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = panelAlpha),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-    ) {
-        Column(
-            modifier = Modifier.size(48.dp).clickable(onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.secondary)
         }
     }
 }

@@ -9,6 +9,9 @@ internal object NovaIcons {
     private fun outline(name: String, data: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(pathData = PathParser().parsePathString(data).toNodes(), stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.7f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
+    val SoundOn by lazy { outline("SoundOn", "M3 9h4l5-4v14l-5-4H3Z M16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12") }
+    val SoundOff by lazy { outline("SoundOff", "M3 9h4l5-4v14l-5-4H3Z M16 10l5 5m0-5-5 5") }
+    val Sparkle by lazy { outline("Sparkle", "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2v6m-3-3h6") }
     val Favorite by lazy { outline("Favorite", "M12 21 3.8 13C-2 6 6 0 12 6.6 18 0 26 6 20.2 13Z") }
     val SmartToy by lazy { outline("SmartToy", "M20 11a8 8 0 0 1-8 8H9l-6 3 1.5-6A8.5 8.5 0 1 1 20 11Z M8 10h8m-8 4h5") }
     val History by lazy { outline("History", "M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v5l4 2") }

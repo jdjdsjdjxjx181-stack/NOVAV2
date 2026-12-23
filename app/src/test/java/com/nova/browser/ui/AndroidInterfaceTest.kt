@@ -87,10 +87,21 @@ class AndroidInterfaceTest {
         compose.onNodeWithContentDescription("Перейти").performClick()
         val first = compose.runOnIdle { checkNotNull(currentWebView()) }
         for (page in listOf("Чат","Моя Юки","Вкладки: 1")) {
-            compose.onNodeWithContentDescription(page).performClick()
+            if (page=="Чат") {
+                compose.onNodeWithContentDescription("Меню").performClick()
+                compose.onNodeWithText("Чат").performClick()
+            } else compose.onNodeWithContentDescription(page).performClick()
             compose.onNodeWithContentDescription("Поиск").performClick()
             compose.runOnIdle { Assert.assertSame(first, currentWebView()) }
         }
+    }
+
+    @Test fun searchOptionsRequireExplicitAction() {
+        start(1f)
+        compose.onNodeWithContentDescription("Юки в поиске").performClick()
+        compose.onNodeWithText("Настроить API").assertExists()
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithText("Поиск или адрес сайта").assertExists()
     }
 
     @Test fun forecastExpansion() {

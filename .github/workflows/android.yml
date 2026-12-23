@@ -48,7 +48,7 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/nova-badging.txt"
-          grep -F "package: name='com.nova.browser.preview'" "$RUNNER_TEMP/nova-badging.txt"
+          grep -F "package: name='com.nova.browser.preview.minimal'" "$RUNNER_TEMP/nova-badging.txt"
           sha256sum "$APK"
 
       - name: Upload optional UI review APK

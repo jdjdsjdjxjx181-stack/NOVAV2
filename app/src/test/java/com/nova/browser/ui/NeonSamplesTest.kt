@@ -40,9 +40,9 @@ class NeonSamplesTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var view: View
     private val tabs = listOf(
-        BrowserTab("0","Сияние","https://sever.example"),
+        BrowserTab("0","Исландия","https://atlas.example"),
         BrowserTab("1","Киото","https://tabi.example"),
-        BrowserTab("2","Озёра Алтая","https://atlas.example"),
+        BrowserTab("2","Погода","https://meteo.example"),
         BrowserTab("3","Дюны","https://dunes.example")
     )
 
@@ -56,22 +56,19 @@ class NeonSamplesTest {
             view = LocalView.current
             CompositionLocalProvider(LocalOptions provides NovaPreferences(animations=false)) {
                 MaterialTheme(colorScheme = if (day) lightColorScheme() else darkColorScheme()) {
-                    val destinations = listOf(Triple(0,"Поиск",NovaIcons.Language),Triple(1,"Чат",NovaIcons.SmartToy),
-                        Triple(2,"Моя Юки",NovaIcons.Favorite),Triple(3,"Архив",NovaIcons.Bookmark),Triple(4,"Меню",NovaIcons.Settings))
-                    Scaffold(modifier = Modifier.neonSky(), containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets.safeDrawing,
-                        bottomBar = { GlassDock(if(scene == 2) 2 else 0,destinations,2,1f) { if (it == 2 || it == 0) scene = it } }
-                    ) { pad ->
-                        Box(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp)) {
-                            when (scene) {
-                                0 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    BrowserAddress(tabs.first().url, tabs.size, emptyList(), {}, {}, { scene=1 }, {})
-                                    Image(pages.first(),null,Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(22.dp)),
-                                        contentScale = ContentScale.FillBounds)
-                                    WebTools({},{},{},{})
+                    Scaffold(containerColor=NovaSurface.base(),contentWindowInsets=WindowInsets.safeDrawing) { pad ->
+                        Box(Modifier.fillMaxSize().padding(pad)) {
+                            when(scene) {
+                                0 -> Column(Modifier.fillMaxSize()) {
+                                    Image(pages.first(),null,Modifier.weight(1f).fillMaxWidth(),contentScale=ContentScale.FillBounds)
+                                    BrowserAddress(tabs.first().url,emptyList(),false,{},{},{},{})
+                                    BrowseDock(tabs.size,BrowserActions({},{},{},{scene=1},{scene=2},{},{},{},{},{}))
                                 }
-                                1 -> TabShelf(tabs,"0",{ pages[it.toInt()] },{ scene=0 },{},{},{scene=0})
-                                2 -> CompanionPage({}, {})
+                                1 -> TabShelf(tabs,"0",{ pages[it.toInt()] },{ scene=0 },{},{},{scene=0},{scene=2})
+                                2 -> {
+                                    Terrace()
+                                    CompanionPage({},{},{scene=0},{})
+                                }
                             }
                         }
                     }
@@ -80,8 +77,15 @@ class NeonSamplesTest {
         }
         photograph("01-Browser")
         compose.onNodeWithContentDescription("Вкладки: 4").performClick()
-        compose.onNodeWithText("Сияние").assertIsDisplayed()
+        compose.onNodeWithText("Исландия").assertIsDisplayed()
         photograph("02-Tabs")
+        compose.onNode(hasSetTextAction()).performTextInput("tabi")
+        compose.onNodeWithText("Киото").assertExists()
+        compose.onNodeWithText("Исландия").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Очистить").performClick()
+        compose.onNodeWithContentDescription("Список").performClick()
+        compose.onNodeWithText("Исландия").assertExists()
+        compose.onNodeWithContentDescription("Сетка").performClick()
         compose.onNodeWithContentDescription("Моя Юки").performClick()
         compose.onNodeWithText("Погладить · 0").assertIsDisplayed()
         photograph("03-Yuki")
@@ -92,6 +96,7 @@ class NeonSamplesTest {
         compose.onNodeWithText("Погладить · 1").performClick()
         compose.onNodeWithText("Погладить · 1").assertExists()
         compose.runOnIdle { day = true }
+        compose.onNodeWithContentDescription("Поиск").performClick()
         photograph("04-Light")
     }
 
@@ -107,6 +112,59 @@ class NeonSamplesTest {
 
     /** Test-only artwork, drawn at the same density as the phone. */
     private fun landscapePage(index: Int): Bitmap {
+        if (index==0) {
+            val page = Bitmap.createBitmap(1080,1980,Bitmap.Config.ARGB_8888)
+            val canvas = PlatformCanvas(page)
+            val pen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.scale(3f,3f)
+            canvas.drawColor(0xFFFAF9F6.toInt())
+            val shore = javaClass.getResourceAsStream("/shore.webp")!!.use { android.graphics.BitmapFactory.decodeStream(it)!! }
+            canvas.drawBitmap(shore,null,android.graphics.RectF(0f,62f,360f,512f),pen)
+            pen.color = 0xFF22231F.toInt()
+            pen.textSize=21f
+            pen.isFakeBoldText=true
+            canvas.drawText("A T L A S",20f,39f,pen)
+            pen.strokeWidth=1.6f
+            for (y in 26..36 step 5) canvas.drawLine(316f,y.toFloat(),338f,y.toFloat(),pen)
+            pen.textSize=11f
+            canvas.drawText("МАРШРУТЫ     /     7 МИН",20f,543f,pen)
+            pen.isFakeBoldText=false
+            pen.textSize=31f
+            pen.typeface=android.graphics.Typeface.SERIF
+            canvas.drawText("Исландия. У края",20f,587f,pen)
+            canvas.drawText("Атлантики",20f,623f,pen)
+            return page
+        }
+        if(index==2) {
+            val page=Bitmap.createBitmap(600,930,Bitmap.Config.ARGB_8888)
+            val canvas=PlatformCanvas(page)
+            canvas.scale(2f,2f)
+            val p=Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader=LinearGradient(0f,0f,0f,420f,0xFFACCCEA.toInt(),0xFFEAF2FB.toInt(),Shader.TileMode.CLAMP)
+            canvas.drawRect(0f,0f,300f,465f,p)
+            p.shader=null
+            p.color=0xFF23314D.toInt()
+            p.textSize=22f
+            canvas.drawText("Рейкьявик",22f,43f,p)
+            p.textSize=74f
+            canvas.drawText("12°",22f,134f,p)
+            p.color=0xFFFFE08D.toInt()
+            canvas.drawCircle(215f,102f,36f,p)
+            p.color=0xFFFAFBFF.toInt()
+            canvas.drawCircle(197f,133f,21f,p)
+            canvas.drawCircle(220f,126f,28f,p)
+            canvas.drawCircle(246f,137f,17f,p)
+            canvas.drawRect(196f,126f,246f,154f,p)
+            canvas.drawRoundRect(16f,200f,284f,434f,24f,24f,p)
+            p.color=0xFF23314D.toInt()
+            p.textSize=17f
+            for(i in 0..3) {
+                val y=240f+50*i
+                canvas.drawText(listOf("Сегодня","Завтра","Четверг","Пятница")[i],32f,y,p)
+                canvas.drawText("${12+i}°",220f,y,p)
+            }
+            return page
+        }
         val b = Bitmap.createBitmap(1008,1632,Bitmap.Config.ARGB_8888)
         val c = PlatformCanvas(b)
         c.scale(3f,3f)

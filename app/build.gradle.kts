@@ -28,8 +28,8 @@ android {
         }
         // An optional, isolated UI review build. Never use a disposable CI key to update user data.
         create("preview") {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".preview.minimal"
+            versionNameSuffix = "-minimal"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }

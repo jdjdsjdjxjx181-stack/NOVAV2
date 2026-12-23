@@ -46,7 +46,7 @@ internal fun NovaGreeting(content: @Composable () -> Unit) {
         if (visible) {
             BackHandler { visible = false }
             LaunchedEffect(Unit) {
-                ink.animateTo(1f, tween(1250, easing = LinearEasing))
+                ink.animateTo(1f, tween(860, easing = LinearEasing))
                 reveal.animateTo(1f, tween(durationMillis = 260, delayMillis = 160))
                 visible = false
             }
@@ -55,7 +55,7 @@ internal fun NovaGreeting(content: @Composable () -> Unit) {
                 Modifier.fillMaxSize()
                     .graphicsLayer { alpha = 1f - reveal.value }
                     .background(Brush.radialGradient(listOf(
-                        Color(0xFF362460).copy(alpha = shade), Color(0xEC0F1220)
+                        Color(0xFF272933).copy(alpha = shade), Color(0xFA15161A)
                     )))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -68,8 +68,10 @@ internal fun NovaGreeting(content: @Composable () -> Unit) {
                         .graphicsLayer { translationY = -20.dp.toPx() * reveal.value },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    YukiChibiModel(152.dp, speaking=ink.value in .17f.. .76f, mouthAnimationEnabled=true,
+                        expression=Expression.WARM)
                     val lettering = remember { GreetingInk() }
-                    Canvas(Modifier.fillMaxWidth().aspectRatio(340f / 134f)) {
+                    Canvas(Modifier.fillMaxWidth(.65f).aspectRatio(340f / 134f)) {
                         val canvas = drawContext.canvas.nativeCanvas
                         val save = canvas.save()
                         canvas.scale(size.width / 340f, size.height / 134f)

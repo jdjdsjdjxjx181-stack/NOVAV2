@@ -244,6 +244,17 @@ fun NovaApp() {
     val activeAssistantSending = activeAssistant.id in sendingAssistantIds
     val activeChatError = chatErrors[activeAssistant.id]
 
+    val search = remember { YukiSearch(scope) }
+    val companionStore = remember { context.companionPrefs() }
+    var consent by remember { mutableStateOf(companionStore.getString("search_provider",null)) }
+    var showSearchOptions by remember { mutableStateOf(false) }
+    val searchProvider = yukiProfile.provider.ifBlank { preferences.provider }
+    val grant = SearchGrant(searchProvider,yukiProfile.model.ifBlank { preferences.model },consent,
+        yukiProfile.apiEnabled,secrets.has(searchProvider,"yuki"),preferences.saveHistory)
+    LaunchedEffect(grant,activeTabId,page,shelf) {
+        if (!grant.allowed || page!=NovaPage.Browser || shelf || search.note?.tab!=activeTabId) search.clear()
+    }
+
     fun updatePreferences(next: NovaPreferences) {
         preferences = next
         store.savePreferences(next)
@@ -262,6 +273,7 @@ fun NovaApp() {
     }
 
     fun navigate(url: String) {
+        search.clear()
         shelf = false
         previews.forget(activeTabId)
         pendingLoads.remove(activeTabId)
@@ -278,6 +290,15 @@ fun NovaApp() {
         pendingLoads[activeTabId] = resolved
         updateTab(activeTabId) { it.copy(url = resolved, title = "Загрузка…") }
         page = NovaPage.Browser
+    }
+
+    // Only the two native submit actions call this. Links, history rows and WebView callbacks use navigate.
+    fun submitFromKeyboard(raw: String) {
+        navigate(raw)
+        search.submit(activeTabId,raw,grant) { query ->
+            val apiKey = secrets.read(grant.provider,"yuki").orEmpty()
+            searchHint(yukiProfile,grant,apiKey,query)
+        }
     }
 
     fun closeTab(tabId: String) {
@@ -327,7 +348,9 @@ fun NovaApp() {
         val provider = targetAssistant.provider.ifBlank { preferences.provider }
         val model = targetAssistant.model.ifBlank { preferences.model }
         val previous = assistantChats[assistantId] ?: store.loadChat(assistantId)
-        val userMessage = ChatMessage(role = "user", text = message)
+        val localOnly = !targetAssistant.apiEnabled || (assistantId=="yuki" &&
+            (CompanionLines.isJoke(message) || message=="Расскажи что-нибудь"))
+        val userMessage = ChatMessage(role = "user", text = message, localArchive = localOnly)
         val updatedMessages = previous + userMessage
         assistantChats[assistantId] = updatedMessages
         store.saveChat(assistantId, updatedMessages)
@@ -339,7 +362,7 @@ fun NovaApp() {
 
         requests[assistantId] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val reply = if (!targetAssistant.apiEnabled || (assistantId=="yuki" && CompanionLines.isJoke(message))) {
+                val reply = if (localOnly) {
                     delay(kotlin.random.Random.nextLong(500,1501))
                     CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
                 } else {
@@ -399,7 +422,7 @@ fun NovaApp() {
                     streamingAssistantComplete[assistantId] = true
                 }
                 val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
-                    ChatMessage(role = "assistant", text = reply, createdAt = createdAt)
+                    ChatMessage(role = "assistant", text = reply, createdAt = createdAt, localArchive = localOnly)
                 assistantChats[assistantId] = completedMessages
                 store.saveChat(assistantId, completedMessages)
             } catch (cancelled: CancellationException) {
@@ -408,7 +431,7 @@ fun NovaApp() {
                 val reason = error.message ?: "Не удалось получить ответ от ИИ."
                 if (assistantId=="yuki" && streamingAssistantTexts[assistantId].isNullOrBlank()) {
                     val local = CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
-                    val result = updatedMessages + ChatMessage("assistant",local)
+                    val result = previous + userMessage.copy(localArchive=true) + ChatMessage("assistant",local,localArchive=true)
                     assistantChats[assistantId] = result
                     store.saveChat(assistantId,result)
                     chatErrors[assistantId] = "Локальный ответ · $reason"
@@ -472,7 +495,7 @@ fun NovaApp() {
     }
 
     fun addLocalPhrase(assistant: AssistantProfile) {
-        val message = ChatMessage(role = "assistant", text = OfflineAssistantReplies.quickPhrase(assistant))
+        val message = ChatMessage(role = "assistant", text = OfflineAssistantReplies.quickPhrase(assistant),localArchive=true)
         val updated = (assistantChats[assistant.id] ?: store.loadChat(assistant.id)) + message
         assistantChats[assistant.id] = updated
         store.saveChat(assistant.id, updated)
@@ -481,6 +504,7 @@ fun NovaApp() {
     BackHandler(enabled = true) {
         when (page) {
             NovaPage.Browser -> {
+                search.clear()
                 val view = webViews[activeTabId]
                 if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else if (activeTab.url != "about:blank" && preferences.backHome) navigate("about:blank")
                 else (context as? android.app.Activity)?.moveTaskToBack(true)
@@ -537,12 +561,12 @@ fun NovaApp() {
         large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp))) {
         NovaGreeting {
             Scaffold(
-                modifier = if (sample) Modifier.neonSky() else Modifier,
+                modifier = if (sample) Modifier.background(NovaSurface.base()) else Modifier,
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    if (!editing) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha,
-                        glass = sample, onSelect = {
+                    if (!editing && !sample) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha,
+                        onSelect = {
                             if (it == NovaPage.Browser) shelf = false
                             page = it
                         })
@@ -554,6 +578,7 @@ fun NovaApp() {
                         .then(if (sample) Modifier else Modifier.background(Brush.verticalGradient(backgroundGradient)))
                         .padding(innerPadding).consumeWindowInsets(innerPadding)
                 ) {
+                    if (page == NovaPage.CompanionRoom) Terrace()
                     if (preferences.wallpaperUri != null && !sample) {
                     WallpaperLayer(preferences.wallpaperUri, blurRadius = 14.dp)
                     Box(
@@ -566,7 +591,7 @@ fun NovaApp() {
                     )
                     }
                     Box(
-                        Modifier.fillMaxSize().padding(horizontal = 12.dp)
+                        Modifier.fillMaxSize().padding(horizontal = if(sample) 0.dp else 12.dp)
                             .graphicsLayer {
                                 alpha = pageEntryProgress.value
                                 translationY = (1f - pageEntryProgress.value) * 18.dp.toPx()
@@ -577,7 +602,8 @@ fun NovaApp() {
                             NovaPage.Browser -> if (reviewing) {
                                 TabShelf(tabs, activeTabId, previews::get,
                                     select = { activeTabId = it; shelf = false },
-                                    close = ::closeTab, newTab = { openNewTab() }, dismiss = { shelf = false })
+                                    close = ::closeTab, newTab = { openNewTab() }, dismiss = { shelf = false },
+                                    room = { page=NovaPage.CompanionRoom })
                             } else BrowserPage(
                                 tab = activeTab,
                                 tabs = tabs,
@@ -589,8 +615,13 @@ fun NovaApp() {
                                 reportProgress = { id, value -> if (id in webViews) progressByTab[id] = value },
                                 providerName = activeProvider,
                                 apiConnected = activeAssistant.apiEnabled && activeApiKeyAvailable,
-                                cornerRadius = preferences.cornerRadius,
-                                onAddressSubmit = ::navigate,
+                                onAddressSubmit = ::submitFromKeyboard,
+                                searchNote = search.note?.takeIf { grant.allowed && it.tab == activeTabId },
+                                dismissHint = search::clear,
+                                assisted = grant.allowed,
+                                onSearchOptions = { showSearchOptions = true },
+                                onRoom = { page = NovaPage.CompanionRoom },
+                                onSettings = { page = NovaPage.Settings },
                                 onNewTab = {
                                     if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
                                     openNewTab()
@@ -599,7 +630,12 @@ fun NovaApp() {
                                     if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
                                     shelf = true
                                 },
-                                onBookmark = ::addCurrentBookmark,
+                                onBookmark = {
+                                    addCurrentBookmark()
+                                    android.widget.Toast.makeText(context,
+                                        if (preferences.language=="en") "Bookmark added" else "Закладка добавлена",
+                                        android.widget.Toast.LENGTH_SHORT).show()
+                                },
                                 onQuickLink = ::navigate,
                                 onOpenTetris = { page = NovaPage.Tetris },
                                 onOpenAssistant = { page = NovaPage.Yuki },
@@ -619,13 +655,16 @@ fun NovaApp() {
                                 webViews = webViews,
                                 pendingLoads = pendingLoads,
                                 onBack = {
+                                    search.clear()
                                     val view = webViews[activeTabId]
                                     if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else navigate("about:blank")
                                 },
                                 onHome = { navigate("about:blank") },
                                 onReload = { webViews[activeTabId]?.reload() }
                             )
-                            NovaPage.CompanionRoom -> CompanionPage(chat={
+                            NovaPage.CompanionRoom -> CompanionPage(
+                                quit={page=NovaPage.Browser; shelf=false},mouthEnabled=yukiProfile.mouthAnimationEnabled,
+                                searchOptions={showSearchOptions=true},chat={
                                 ensureAssistantChat("yuki")
                                 updatePreferences(preferences.copy(assistantId="yuki"))
                                 page=NovaPage.Yuki
@@ -772,6 +811,12 @@ fun NovaApp() {
                 }
             }
         }
+        if (showSearchOptions) SearchConsent(grant,allow={ enabled ->
+            search.clear()
+            consent=if(enabled) grant.provider else null
+            companionStore.edit().putString("search_provider",consent).apply()
+            showSearchOptions=false
+        }, connect={showSearchOptions=false; connectionAssistantId="yuki"},dismiss={showSearchOptions=false})
         connectionAssistantId?.let { connectionId ->
             val connectionProfile = allAssistants.firstOrNull { it.id == connectionId }
             if (connectionProfile != null) {
@@ -799,7 +844,7 @@ fun NovaApp() {
 }
 
 @Composable
-private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, glass: Boolean, onSelect: (NovaPage) -> Unit) {
+private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
     val items = listOf(
         Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
         Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
@@ -807,10 +852,6 @@ private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: F
         Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
         Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
     )
-    if (glass) {
-        GlassDock(current, items, NovaPage.CompanionRoom, iconAlpha, onSelect)
-        return
-    }
     NavigationBar(
         modifier = Modifier
             .padding(horizontal = 10.dp, vertical = 7.dp)
@@ -854,7 +895,12 @@ private fun BrowserPage(
     reportProgress: (String, Int) -> Unit,
     providerName: String,
     apiConnected: Boolean,
-    cornerRadius: Float,
+    searchNote: SearchNote?,
+    dismissHint: () -> Unit,
+    assisted: Boolean,
+    onRoom: () -> Unit,
+    onSettings: () -> Unit,
+    onSearchOptions: () -> Unit,
     onAddressSubmit: (String) -> Unit,
     onNewTab: () -> Unit,
     onShowTabs: () -> Unit,
@@ -875,12 +921,8 @@ private fun BrowserPage(
     val latestVisit by rememberUpdatedState(onPageFinished)
     val pageOpen = tab.url != "about:blank"
     val ime = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (pageOpen) {
-            key(tab.id) {
-                BrowserAddress(tab.url, tabs.size, recent, onAddressSubmit, onReload, onShowTabs, onNewTab)
-            }
-        } else {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (pageOpen) 0.dp else 8.dp)) {
+        if (!pageOpen) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BrandMark(size = 34.dp)
                 Column(Modifier.weight(1f)) {
@@ -897,12 +939,12 @@ private fun BrowserPage(
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             color = Color.Transparent,
-            shape = RoundedCornerShape(if (pageOpen) cornerRadius.coerceIn(20f,24f).dp else 0.dp)
+            shape = androidx.compose.ui.graphics.RectangleShape
         ) {
             Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
                 StartPage(homeAssistant,recent,apiConnected,providerName,update,onQuickLink,
-                    onOpenAssistant,onOpenLibrary,onOpenTetris,onOpenConnection)
+                    onOpenAssistant,onOpenLibrary,onOpenTetris,onOpenConnection,onAddressSubmit,onSearchOptions)
             } else {
                 key(tab.id) {
                     AndroidView(
@@ -939,7 +981,14 @@ private fun BrowserPage(
             }
             }
         }
-        if (pageOpen && !ime) WebTools(onBack, onHome, onBookmark, onOpenLibrary)
+        if (pageOpen) {
+            if (searchNote != null && !ime) SearchReaction(searchNote,dismissHint)
+            key(tab.id) {
+                BrowserAddress(tab.url,recent,assisted,onAddressSubmit,onQuickLink,onReload,onSearchOptions)
+            }
+            if (!ime) BrowseDock(tabs.size,BrowserActions(onBack,onHome,onNewTab,onShowTabs,onRoom,
+                onOpenAssistant,onBookmark,onOpenLibrary,onSettings,onSearchOptions))
+        }
     }
 }
 
@@ -1160,6 +1209,7 @@ private fun YukiPage(
                         assistant = assistant,
                         size = 92.dp,
                         speaking = speakingNow,
+                        expression = if (sending) chatExpression(messages.lastOrNull { it.role=="user" }?.text.orEmpty()) else Expression.REST,
                         mouthAnimationEnabled = assistant.mouthAnimationEnabled
                     )
                 }
@@ -1434,10 +1484,12 @@ internal fun AssistantStageCharacter(
     assistant: AssistantProfile,
     size: Dp,
     speaking: Boolean,
-    mouthAnimationEnabled: Boolean
+    mouthAnimationEnabled: Boolean,
+    expression: Expression = Expression.REST
 ) {
     if (assistant.id == "yuki") {
         YukiChibiModel(
+            expression = expression,
             size = size,
             speaking = speaking,
             mouthAnimationEnabled = mouthAnimationEnabled

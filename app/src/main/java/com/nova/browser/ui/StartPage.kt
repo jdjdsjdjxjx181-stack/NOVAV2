@@ -68,7 +68,8 @@ private data class Bulletin(val rows: List<Story>, val failures: List<String>)
 internal fun StartPage(
     assistant: AssistantProfile, history: List<HistoryEntry>, api: Boolean, provider: String,
     update: (NovaPreferences) -> Unit, open: (String) -> Unit, chat: () -> Unit,
-    library: () -> Unit, game: () -> Unit, connection: () -> Unit
+    library: () -> Unit, game: () -> Unit, connection: () -> Unit,
+    search: (String) -> Unit, searchOptions: () -> Unit
 ) {
     val p = LocalOptions.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -110,7 +111,7 @@ internal fun StartPage(
     }
     var all by remember(p.newsTopic,p.newsSource) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    fun submit() { if (query.isNotBlank()) { keyboard?.hide(); open(query.trim()) } }
+    fun submit() { if (query.isNotBlank()) { keyboard?.hide(); search(query.trim()) } }
     val entry = remember { Animatable(if(p.animations) 0f else 1f) }
     LaunchedEffect(Unit) { if(p.animations) entry.animateTo(1f,tween(350)) }
     val time = remember { DateTimeFormatter.ofPattern("dd.MM · HH:mm").withZone(ZoneId.systemDefault()) }
@@ -137,7 +138,7 @@ internal fun StartPage(
             TextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
                 shape=RoundedCornerShape(50),
                 placeholder={ Text(tr("Поиск или адрес сайта","Search or type a URL"),maxLines=1,overflow=TextOverflow.Ellipsis) },
-                leadingIcon={ Icon(NovaIcons.Search,null) },
+                leadingIcon={ IconButton(searchOptions) { Icon(NovaIcons.Sparkle,tr("Юки в поиске","Yuki in search")) } },
                 trailingIcon={ IconButton(::submit,enabled=query.isNotBlank()) { Icon(NovaIcons.ArrowForward,tr("Перейти","Go")) } },
                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit()}),
                 colors=TextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,

@@ -8,6 +8,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -21,13 +23,39 @@ import androidx.core.graphics.PathParser
 import com.nova.browser.R
 import kotlinx.coroutines.delay
 
+internal enum class Expression { REST, WARM, ATTENTIVE, CURIOUS }
+
+internal fun chatExpression(message: String): Expression {
+    val s = message.trim().lowercase()
+    return when {
+        listOf("спасибо","люблю","привет","класс","ура","круто","❤","😊","thank").any(s::contains) -> Expression.WARM
+        listOf("устал","груст","обид","страшно","тяжело","одиноко","плохо","тревож").any(s::contains) -> Expression.ATTENTIVE
+        s.endsWith("?") || s.startsWith("как ") -> Expression.CURIOUS
+        else -> Expression.REST
+    }
+}
+
 @Composable
-internal fun YukiChibiModel(size: Dp, speaking: Boolean, mouthAnimationEnabled: Boolean) {
+internal fun YukiChibiModel(size: Dp, speaking: Boolean, mouthAnimationEnabled: Boolean,
+    fullBody: Boolean = false, expression: Expression = Expression.REST,
+    reaction: () -> Float = { 0f }) {
     val animate = LocalOptions.current.animations && LocalOptions.current.yukiMotion && ValueAnimator.areAnimatorsEnabled()
     val onStage = size >= 76.dp && animate
     val breath = remember { Animatable(0f) }
     val ear = remember { Animatable(0f) }
     val tail = remember { Animatable(0f) }
+    val tilt = remember { Animatable(0f) }
+    LaunchedEffect(expression,onStage) {
+        if (onStage && expression!=Expression.REST) {
+            tilt.animateTo(when(expression) {
+                Expression.WARM -> -2.6f
+                Expression.ATTENTIVE -> 1.8f
+                else -> 3.5f
+            },tween(280))
+            delay(580)
+            tilt.animateTo(0f,tween(400))
+        } else tilt.snapTo(0f)
+    }
     val voice = remember { Animatable(0f) }
     var blink by remember { mutableStateOf(false) }
     val parts = remember { YukiParts() }
@@ -79,48 +107,52 @@ internal fun YukiChibiModel(size: Dp, speaking: Boolean, mouthAnimationEnabled: 
     }
 
     Image(
-        painter = painterResource(R.drawable.yuki_chibi),
+        painter = painterResource(if (fullBody) R.drawable.yuki_full else R.drawable.yuki_chibi),
         contentDescription = "Юки",
         contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size)
+        modifier = (if (fullBody) Modifier.fillMaxSize() else Modifier.size(size))
             .graphicsLayer {
                 if (onStage) {
-                    translationY = -this.size.height * (0.005f * breath.value + 0.006f * voice.value)
-                    scaleY = 1f + 0.01f * breath.value
+                    transformOrigin = TransformOrigin(.48f,.985f)
+                    rotationZ = tilt.value
+                    translationY = -this.size.height * .003f * voice.value
+                    scaleY = 1f + .008f * breath.value - .012f * reaction()
                 }
             }
             .drawWithContent {
                 val canvas = drawContext.canvas.nativeCanvas
                 val unit = this.size.height / 512f
+                val margin = (this.size.width / unit - 384f) * .5f
+                val response = if (onStage) reaction() else 0f
                 if (onStage) {
                     val base = canvas.save()
                     canvas.scale(unit, unit)
-                    canvas.translate(64f, 0f)
+                    canvas.translate(margin, 0f)
                     parts.cutouts.forEach { canvas.clipOutPath(it) }
-                    canvas.translate(-64f, 0f)
+                    canvas.translate(-margin, 0f)
                     canvas.scale(1f / unit, 1f / unit)
                     drawContent()
                     canvas.restoreToCount(base)
                     fun layer(path: Path, angle: Float, x: Float, y: Float) {
                         val save = canvas.save()
-                        canvas.rotate(angle, (64f + x) * unit, y * unit)
+                        canvas.rotate(angle, (margin + x) * unit, y * unit)
                         canvas.scale(unit, unit)
-                        canvas.translate(64f, 0f)
+                        canvas.translate(margin, 0f)
                         canvas.clipPath(path)
-                        canvas.translate(-64f, 0f)
+                        canvas.translate(-margin, 0f)
                         canvas.scale(1f / unit, 1f / unit)
                         this@drawWithContent.drawContent()
                         canvas.restoreToCount(save)
                     }
-                    layer(parts.left, -ear.value, 91f, 42f)
-                    layer(parts.right, ear.value * 0.8f, 239f, 37f)
-                    layer(parts.tail, tail.value, 298f, 266f)
+                    layer(parts.left, -ear.value - 6f*response, 91f, 42f)
+                    layer(parts.right, ear.value * 0.8f + 5f*response, 239f, 37f)
+                    layer(parts.tail, tail.value - response*3.5f, 298f, 266f)
                 } else drawContent()
-                if ((onStage && blink) || voice.value > 0.05f) {
+                if ((onStage && (blink || response > .67f)) || voice.value > 0.05f) {
                     val save = canvas.save()
                     canvas.scale(unit, unit)
-                    canvas.translate(64f, 0f)
-                    parts.face(canvas, onStage && blink, voice.value)
+                    canvas.translate(margin, 0f)
+                    parts.face(canvas, onStage && (blink || response > .67f), voice.value)
                     canvas.restoreToCount(save)
                 }
             }

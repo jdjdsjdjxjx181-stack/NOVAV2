@@ -4,9 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
@@ -15,8 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +70,7 @@ private data class Bulletin(val rows: List<Story>, val failures: List<String>)
 internal fun StartPage(
     assistant: AssistantProfile, history: List<HistoryEntry>, api: Boolean, provider: String,
     update: (NovaPreferences) -> Unit, open: (String) -> Unit, chat: () -> Unit,
-    library: () -> Unit, game: () -> Unit, connection: () -> Unit,
+    cups: () -> Unit, game: () -> Unit, connection: () -> Unit,
     search: (String) -> Unit, searchOptions: () -> Unit
 ) {
     val p = LocalOptions.current
@@ -204,7 +200,7 @@ internal fun StartPage(
         }
         item("tools") {
             Pane {
-                Line(tr("Закладки и история","Bookmarks and history"),icon=NovaIcons.Bookmark,onClick=library)
+                Line(tr("Угадай кружку","Find the ball"),icon=NovaIcons.Cup,onClick=cups)
                 Line(tr("Тетрис","Tetris"),icon=NovaIcons.SportsEsports,onClick=game)
             }
         }

@@ -186,6 +186,12 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit, quit:()->Unit, searchOp
                     YukiChibiModel(h,speaking,mouthEnabled,fullBody=true) {
                         sin(motion.value * PI.toFloat()).coerceAtLeast(0f)
                     }
+                    val heart=remember { Path().apply {
+                        moveTo(0f,.84f)
+                        cubicTo(-1.7f,-.35f,-.46f,-1.25f,0f,-.5f)
+                        cubicTo(.46f,-1.25f,1.7f,-.35f,0f,.84f)
+                        close()
+                    } }
                     Canvas(Modifier.matchParentSize()) {
                         val t=motion.value
                         if(zone==TouchZone.HEAD && t<1f) {
@@ -197,20 +203,27 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit, quit:()->Unit, searchOp
                             }
                             blush(.344f,.263f)
                             blush(.565f,.231f)
+                            for (i in 0..5) {
+                                val k=((t-i*.045f)/.77f).coerceIn(0f,1f)
+                                if (k<=0f || k>=1f) continue
+                                val sign=if(i%2==0) -1f else 1f
+                                val r=(6+i%3*2).dp.toPx()*(.65f+.35f*k)
+                                val x=size.width*(.45f+sign*(.22f+.055f*(i%3)+k*.08f))
+                                val y=size.height*(.245f-.29f*k+.022f*(i%2))
+                                val canvas=drawContext.canvas
+                                canvas.save()
+                                canvas.translate(x,y)
+                                canvas.rotate(sign*18f*k)
+                                canvas.scale(r,r)
+                                drawPath(heart,Color(0xFFFFC5D6),alpha=sin(PI.toFloat()*k).coerceIn(0f,1f))
+                                canvas.restore()
+                            }
                         }
                     }
                     if(zone==TouchZone.HAND) Text("👋",Modifier.align(Alignment.CenterEnd).graphicsLayer {
                         alpha=1-motion.value
                         rotationZ=sin(motion.value*24)*23
                     },fontSize=36.sp)
-                    if(zone==TouchZone.HEAD) repeat(6) { i ->
-                        Icon(NovaIcons.Favorite,null,Modifier.align(Alignment.Center).size((14+i%4*3).dp).graphicsLayer {
-                            val t=motion.value
-                            alpha=1-t
-                            translationX=(if(i%2==0) 1 else -1)*(38+i*5+t*35).dp.toPx()
-                            translationY= -h.toPx()*(.2f+t*(.15f+i*.014f))
-                        },tint=Color(0xFFFFC5D6))
-                    }
                 }
             }
             Row(Modifier.fillMaxWidth().widthIn(max=480.dp).softPanel(36.dp,floating=true).padding(8.dp),

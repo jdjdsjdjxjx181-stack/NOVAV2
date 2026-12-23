@@ -23,11 +23,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.graphics.luminance
 import com.nova.browser.briefing.Feed
 import com.nova.browser.briefing.Topic
@@ -73,27 +68,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,13 +75,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -528,6 +498,16 @@ fun NovaApp() {
     val accent = colorFromHex(preferences.accentHex)
     val light = preferences.theme=="light" || (preferences.theme=="auto" && !androidx.compose.foundation.isSystemInDarkTheme())
     val colors = remember(light,accent) { novaScheme(light,accent) }
+    val host = remember(context) {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+    }
+    LaunchedEffect(host,light) {
+        val window=host?.window ?: return@LaunchedEffect
+        val insets=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+        insets.isAppearanceLightStatusBars=light
+        insets.isAppearanceLightNavigationBars=light
+    }
     val pageState = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val editing = WindowInsets.ime.getBottom(density) > 0
@@ -615,6 +595,7 @@ fun NovaApp() {
                                 },
                                 onQuickLink = ::navigate,
                                 onOpenTetris = { page = NovaPage.Tetris },
+                                onOpenCups = { cupOrigin=NovaPage.Browser; page=NovaPage.Cups },
                                 onOpenAssistant = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Yuki },
                                 onOpenLibrary = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Library },
                                 onOpenConnection = { connectionAssistantId = activeAssistant.id },
@@ -772,6 +753,7 @@ fun NovaApp() {
                                     secrets = secrets,
                                     yuki = yukiProfile,
                                     saveYuki = ::saveAssistantProfile,
+                                    searchOptions = { showSearchOptions = true },
                                     openAgents = { page = NovaPage.Assistants },
                                     connect = { connectionAssistantId = it },
                                     library = { page = NovaPage.Library },
@@ -852,6 +834,7 @@ private fun BrowserPage(
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
     onOpenTetris: () -> Unit,
+    onOpenCups: () -> Unit,
     onOpenAssistant: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenConnection: () -> Unit,
@@ -876,7 +859,7 @@ private fun BrowserPage(
             Box(Modifier.fillMaxSize()) {
             if (tab.url == "about:blank") {
                 StartPage(homeAssistant,recent,apiConnected,providerName,update,onQuickLink,
-                    onOpenAssistant,onOpenLibrary,onOpenTetris,onOpenConnection,onAddressSubmit,onSearchOptions)
+                    onOpenAssistant,onOpenCups,onOpenTetris,onOpenConnection,onAddressSubmit,onSearchOptions)
             } else {
                 key(tab.id) {
                     AndroidView(
@@ -1073,7 +1056,7 @@ private fun YukiPage(
             TextButton(onClick={
                 if(!apiKeyAvailable) onOpenSettings() else onToggleApiMode(!apiEnabled)
             }, enabled=!validatingApi && !sending) {
-                Text(if (apiEnabled && apiKeyAvailable) tr("API вкл.","API on") else tr("Включить API","Enable API"),fontSize=14.sp)
+                Text(if (apiEnabled && apiKeyAvailable) tr("Отключить API","Turn API off") else tr("Включить API","Enable API"),fontSize=14.sp)
             }
             Box {
                 GlassIcon(NovaIcons.More,tr("Действия чата","Chat actions")) { tools=true }
@@ -1111,7 +1094,7 @@ private fun YukiPage(
                             else -> tr("Напиши вопрос или воспользуйся микрофоном.","Type a question or use the mic.")
                         },color=NovaSurface.muted(),fontSize=16.sp,lineHeight=23.sp,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        if (offlineMode) TextButton(onOpenSettings) { Text(tr("Настроить подключение","Set up connection")) }
+                        if (offlineMode && assistant.id=="yuki") Text(tr("Для свободного диалога включи API вверху.","Enable the API above for full conversations."),color=NovaSurface.muted(),fontSize=14.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -2043,6 +2026,7 @@ private fun AssistantEditorDialog(
 
 @Composable
 private fun SettingsPage(
+    searchOptions: () -> Unit,
     importBackup: (YukiBackup,Boolean)->Boolean,
     preferences: NovaPreferences,
     yuki: AssistantProfile,
@@ -2210,7 +2194,7 @@ private fun SettingsPage(
                     Button(
                         onClick = onPickWallpaper,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
+                            containerColor = NovaSurface.tint()
                         )
                     ) { Text(tr("Выбрать из галереи","Choose wallpaper")) }
                     TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text(tr("Убрать","Remove")) }
@@ -2250,7 +2234,7 @@ private fun SettingsPage(
             }
         }
         item {
-            SettingsCard(title = tr("API-ключи","API keys"), icon = NovaIcons.Tune, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("Ключ по умолчанию","Default API key"), icon = NovaIcons.Tune, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
@@ -2275,7 +2259,7 @@ private fun SettingsPage(
                                 onClick = { validateProviderKey(provider, draft, saveOnSuccess = true) },
                                 enabled = draft.isNotBlank() && checkingProviders[provider] != true,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = preferences.panelAlpha.coerceIn(0.42f, 0.94f))
+                                    containerColor = NovaSurface.tint()
                                 )
                             ) { Text(if (checkingProviders[provider] == true) tr("Проверка…","Checking…") else tr("Проверить и сохранить","Verify and save")) }
                             TextButton(
@@ -2319,6 +2303,7 @@ private fun SettingsPage(
                     Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}
                     SliderLine(tr("Темп печати","Typing speed"),yuki.typingSpeedMs.toFloat(),10f..70f,{saveYuki(yuki.copy(typingSpeedMs=it.toInt()))},"${yuki.typingSpeedMs} ms")
                     Line(tr("Подключение Юки","Yuki connection"),yuki.provider,NovaIcons.Tune,{connect("yuki")})
+                    Line(tr("Юки в поиске","Yuki in search"),tr("Доступ к отправленным запросам","Access to submitted queries"),NovaIcons.Sparkle,searchOptions)
                 } }
                 4 -> {
                     item { Pane {

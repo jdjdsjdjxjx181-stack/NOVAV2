@@ -151,6 +151,56 @@ class AndroidInterfaceTest {
         capture("12-Day")
     }
 
+    @Test fun preservesNovaAndImportsWebChatOnlyOnce() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val prefs=ctx.getSharedPreferences("nova_local_store",0)
+        prefs.edit().clear().putString("chat","""[{"role":"user","text":"NOVA","createdAt":7}]""").commit()
+        val store=NovaStore(ctx)
+        store.addHistory(HistoryEntry("https://atlas.example","Atlas",123))
+        store.addBookmark(Bookmark("https://tabi.example","Kyoto",456))
+        store.savePreferences(NovaPreferences(theme="light",language="en",saveHistory=false,cornerRadius=18f))
+        store.saveChat("other",listOf(ChatMessage("user","Other assistant",4)))
+        val file="""{"format":"nova-yuki-1","name":"A","theme":"dark","pets":42,"vibrate":false,
+          "sound":false,"level":2,"stats":{"points":5,"streak":1,"best":2},
+          "history":[{"role":"assistant","text":"From web","time":9}]}"""
+        repeat(2) {
+            val current=NovaStore(ctx)
+            current.saveChat("yuki",parseYukiBackup(file).merge(current.loadChat("yuki")))
+        }
+        val fresh=NovaStore(ctx)
+        Assert.assertEquals(listOf("NOVA","From web"),fresh.loadChat().map { it.text })
+        Assert.assertTrue(fresh.loadChat().last().localArchive)
+        Assert.assertEquals("Other assistant",fresh.loadChat("other").single().text)
+        Assert.assertEquals("Kyoto",fresh.loadBookmarks().single().title)
+        Assert.assertEquals("Atlas",fresh.loadHistory().single().title)
+        Assert.assertEquals("light",fresh.loadPreferences().theme)
+        Assert.assertFalse(fresh.loadPreferences().saveHistory)
+        Assert.assertFalse(prefs.contains("chat"))
+    }
+
+    @Test fun linkingYukiDoesNotEnableSearchImplicitly() {
+        start(1f)
+        compose.onNodeWithContentDescription("Юки в поиске").performClick()
+        compose.onNodeWithText("Настроить API").performClick()
+        compose.onNodeWithText("Подключение · Юки").assertExists()
+        compose.onNodeWithText("Проверить и сохранить").assertIsNotEnabled()
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.runOnIdle {
+            Assert.assertFalse(RuntimeEnvironment.getApplication().companionPrefs().contains("search_provider"))
+        }
+    }
+
+    @Test fun cupsRoundWithoutNetwork() {
+        start(1f)
+        compose.onNodeWithContentDescription("Моя Юки").performClick()
+        compose.onNodeWithText("Кружки").performScrollTo().performClick()
+        compose.onNodeWithText("Начать").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(18000)
+        compose.onNodeWithText("Выбери кружку").assertExists()
+        compose.onNodeWithContentDescription("Кружка 1").performClick()
+        compose.onNodeWithText("Играть снова").assertExists()
+    }
+
     @Test fun forecastExpansion() {
         val place = com.nova.browser.briefing.Place("Амстердам",52.37,4.90)
         val forecast = com.nova.browser.briefing.parseForecast("""{

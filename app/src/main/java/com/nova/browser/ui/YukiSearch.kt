@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.nova.browser.ai.AiClient
+import com.nova.browser.browser.BrowserUtils
 import com.nova.browser.data.AssistantProfile
 import kotlinx.coroutines.*
 
@@ -23,12 +24,12 @@ internal data class SearchGrant(
         val query = raw.trim()
         if (!allowed || query.length !in 2..350 || query.none { it.isLetter() }) return null
         // Skip URLs (including IDNs and IPs), e-mail, paths and common secret formats.
-        if (excluded.containsMatchIn(query)) return null
+        if (BrowserUtils.directAddress(query) != null || excluded.containsMatchIn(query.lowercase())) return null
         return query
     }
     companion object {
         private val excluded = Regex(
-            """(?i)[@/\\:=\r\n]|[\p{L}\p{N}][.。．][\p{L}\p{N}]|\blocalhost\b|(?:\d[ -]?){8}|\b(?:sk-|gsk_|aiza|парол|токен|api[ _-]?key|password|bearer)"""
+            """(?i)[@/\\:=\r\n]|[\p{L}\p{N}][.。．][\p{L}\p{N}]|\blocalhost\b|(?:\d[ -]?){8}|(?<![\p{L}\p{N}])(?:sk-|gsk_|aiza|парол|токен|секрет|token|secret|api[ _-]?key|password|bearer)"""
         )
     }
 }
@@ -89,6 +90,7 @@ internal fun SearchConsent(grant: SearchGrant, allow: (Boolean) -> Unit, connect
             if(needsKey) Text(tr("Подключи API в профиле Юки.","Connect the API in Yuki’s profile."),color=NovaSurface.muted())
         } },
         confirmButton={
+            if (opted && needsKey) TextButton(onClick=connect) { Text(tr("Настроить API","Set up API"),color=NovaSurface.tint()) }
             if (opted) TextButton(onClick={ allow(false) }) { Text(tr("Отключить","Turn off"),color=NovaSurface.tint()) }
             else if (needsKey) TextButton(onClick=connect) { Text(tr("Настроить API","Set up API"),color=NovaSurface.tint()) }
             else if (grant.saveHistory) TextButton(onClick={ allow(true) }) { Text(tr("Включить","Enable"),color=NovaSurface.tint()) }

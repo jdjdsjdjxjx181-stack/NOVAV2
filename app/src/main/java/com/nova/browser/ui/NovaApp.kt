@@ -248,6 +248,7 @@ fun NovaApp() {
     val companionStore = remember { context.companionPrefs() }
     var consent by remember { mutableStateOf(companionStore.getString("search_provider",null)) }
     var showSearchOptions by remember { mutableStateOf(false) }
+    var connectingForSearch by remember { mutableStateOf(false) }
     val searchProvider = yukiProfile.provider.ifBlank { preferences.provider }
     val grant = SearchGrant(searchProvider,yukiProfile.model.ifBlank { preferences.model },consent,
         yukiProfile.apiEnabled,secrets.has(searchProvider,"yuki"),preferences.saveHistory)
@@ -641,6 +642,7 @@ fun NovaApp() {
                                 onOpenAssistant = { page = NovaPage.Yuki },
                                 onOpenLibrary = { page = NovaPage.Library },
                                 onOpenConnection = { connectionAssistantId = activeAssistant.id },
+                                onFollowLink = { id -> if (id==activeTabId) search.clear() },
                                 onUrlChanged = { tabId, url ->
                                     previews.forget(tabId)
                                     updateTab(tabId) { it.copy(url = url) }
@@ -816,7 +818,7 @@ fun NovaApp() {
             consent=if(enabled) grant.provider else null
             companionStore.edit().putString("search_provider",consent).apply()
             showSearchOptions=false
-        }, connect={showSearchOptions=false; connectionAssistantId="yuki"},dismiss={showSearchOptions=false})
+        }, connect={showSearchOptions=false; connectingForSearch=true; connectionAssistantId="yuki"},dismiss={showSearchOptions=false})
         connectionAssistantId?.let { connectionId ->
             val connectionProfile = allAssistants.firstOrNull { it.id == connectionId }
             if (connectionProfile != null) {
@@ -825,13 +827,17 @@ fun NovaApp() {
                     defaultProvider = preferences.provider,
                     defaultModel = preferences.model,
                     secrets = secrets,
-                    onDismiss = { connectionAssistantId = null },
+                    onDismiss = { connectingForSearch=false; connectionAssistantId = null },
                     onOpenKeys = {
+                        connectingForSearch=false
                         connectionAssistantId = null
                         page = NovaPage.Settings
                     },
                     onSave = { updated ->
                         saveAssistantProfile(updated)
+                        if (updated.apiEnabled) chatErrors.remove(updated.id)
+                        if (connectingForSearch && updated.id=="yuki" && updated.apiEnabled) showSearchOptions=true
+                        connectingForSearch=false
                         connectionAssistantId = null
                     }
                 )
@@ -910,6 +916,7 @@ private fun BrowserPage(
     onOpenAssistant: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenConnection: () -> Unit,
+    onFollowLink: (String) -> Unit,
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
@@ -954,6 +961,7 @@ private fun BrowserPage(
                                 (existing.parent as? android.view.ViewGroup)?.removeView(existing)
                             } ?: createWebView(
                                 context = viewContext,
+                                onFollowLink = { onFollowLink(tab.id) },
                                 onUrlChanged = { url -> onUrlChanged(tab.id, url) },
                                 onVisitedPage = { url, title -> latestVisit(tab.id, url, title) },
                                 onProgressChanged = { progress -> reportProgress(tab.id, progress) }
@@ -994,6 +1002,7 @@ private fun BrowserPage(
 
 private fun createWebView(
     context: Context,
+    onFollowLink: () -> Unit,
     onUrlChanged: (String) -> Unit,
     onVisitedPage: (String, String) -> Unit,
     onProgressChanged: (Int) -> Unit
@@ -1012,8 +1021,10 @@ private fun createWebView(
     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
     webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            request.isForMainFrame && request.url.scheme?.lowercase() !in setOf("http", "https")
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame && request.hasGesture()) onFollowLink()
+            return request.isForMainFrame && request.url.scheme?.lowercase() !in setOf("http", "https")
+        }
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             onUrlChanged(url)
         }
@@ -1875,6 +1886,8 @@ private fun AssistantConnectionDialog(
     var availableModels by remember(profile.id) { mutableStateOf(emptyList<String>()) }
 
     val connectionChanged = provider != profile.provider || model.trim() != profile.model
+    // Only the freshly verified key and a model listed by this provider qualify.
+    val ready = profile.id=="yuki" && !checking && keySaved && apiKeyDraft.isBlank() && model.trim() in availableModels
 
     fun validateAndSaveKey() {
         val candidate = apiKeyDraft.trim().ifBlank { secrets.read(provider, profile.id).orEmpty() }
@@ -1889,7 +1902,9 @@ private fun AssistantConnectionDialog(
             try {
                 val checkedProvider = provider
                 val checkedDraft = apiKeyDraft
-                val models = AiClient.listModels(checkedProvider, candidate)
+                availableModels = emptyList()
+                val models = AiClient.listModels(checkedProvider, candidate).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                check(models.isNotEmpty()) { "Провайдер не вернул доступных моделей." }
                 if (provider != checkedProvider || apiKeyDraft != checkedDraft) return@launch
                 if (apiKeyDraft.isNotBlank()) {
                     secrets.save(provider, profile.id, candidate)
@@ -2045,7 +2060,10 @@ private fun AssistantConnectionDialog(
                     )
                 }
                 Text(
-                    tr("После сохранения включи API в чате. Если проверка не пройдёт, помощник останется в офлайн-режиме, а история диалога сохранится.","Enable the API in chat after saving. If verification fails, chat stays offline and history is kept."),
+                    if (profile.id=="yuki")
+                        tr("Проверь ключ и нажми «Включить API». Сообщения чата будут отправляться выбранному провайдеру. Подсказки для поиска включаются отдельно.",
+                            "Verify your key, then tap Enable API. Your chat will go to this provider. Search hints use a separate permission.")
+                    else tr("После сохранения включи API в чате.","Enable the API in chat after saving."),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.secondary,
                     lineHeight = 16.sp
@@ -2055,16 +2073,12 @@ private fun AssistantConnectionDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onSave(
-                        profile.copy(
-                            provider = provider,
-                            model = model.trim(),
-                            apiEnabled = if (connectionChanged || !keySaved) false else profile.apiEnabled
-                        )
-                    )
+                    val next = profile.copy(provider=provider, model=model.trim(),
+                        apiEnabled = !connectionChanged && keySaved && profile.apiEnabled)
+                    onSave(if (ready) next.withValidatedApiConnection(provider, availableModels) else next)
                 },
-                enabled = model.isNotBlank()
-            ) { Text(tr("Сохранить","Save")) }
+                enabled = !checking && model.isNotBlank() && apiKeyDraft.isBlank()
+            ) { Text(if (ready) tr("Включить API","Enable API") else tr("Сохранить","Save")) }
         },
         dismissButton = {
             Row {

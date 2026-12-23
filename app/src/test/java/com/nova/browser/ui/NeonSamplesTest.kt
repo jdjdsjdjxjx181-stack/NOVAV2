@@ -46,6 +46,47 @@ class NeonSamplesTest {
         BrowserTab("3","Дюны","https://dunes.example")
     )
 
+    @Test fun animatedPettingAndBreathing() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ctx.companionPrefs().edit().clear().putBoolean("sound",false).putBoolean("vibrate",false).commit()
+        compose.mainClock.autoAdvance=false
+        compose.setContent {
+            view=LocalView.current
+            CompositionLocalProvider(LocalOptions provides NovaPreferences(animations=true,yukiMotion=true)) {
+                MaterialTheme(colorScheme=darkColorScheme()) {
+                    Box(Modifier.fillMaxSize()) {
+                        Terrace()
+                        CompanionPage({},{},{},{})
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(100)
+        fun modelFrame(): Bitmap {
+            val rect=compose.onNodeWithContentDescription("Юки").fetchSemanticsNode().boundsInRoot
+            return compose.runOnIdle {
+                val frame=Bitmap.createBitmap(rect.width.toInt(),rect.height.toInt(),Bitmap.Config.ARGB_8888)
+                val canvas=PlatformCanvas(frame)
+                canvas.translate(-rect.left,-rect.top)
+                view.draw(canvas)
+                frame
+            }
+        }
+        val before=modelFrame()
+        compose.mainClock.advanceTimeBy(1440)
+        val idle=modelFrame()
+        Assert.assertFalse("Yuki should move even before touch",before.sameAs(idle))
+        compose.onNodeWithText("Погладить · 0").performClick()
+        compose.mainClock.advanceTimeBy(420)
+        compose.onNodeWithText("Погладить · 1").assertExists()
+        val pet=modelFrame()
+        Assert.assertFalse("Petting should change the pose",idle.sameAs(pet))
+        photograph("05-Pet")
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithText("Погладить · 1").assertExists()
+        Assert.assertFalse("Pet reaction should subside",pet.sameAs(modelFrame()))
+    }
+
     @Test fun galleryAndGestures() {
         val ctx = RuntimeEnvironment.getApplication()
         ctx.companionPrefs().edit().clear().putBoolean("sound",false).putBoolean("vibrate",false).commit()

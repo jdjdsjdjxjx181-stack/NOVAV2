@@ -4,9 +4,9 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 object BrowserUtils {
-    fun resolveAddress(input: String, engine: String): String {
+    /** Shared decision for navigation and opt-in search assistance. Null means a search, never a URL. */
+    internal fun directAddress(input: String): String? {
         val value = input.trim()
-        if (value.isEmpty()) return homeUrl(engine)
         if (value.startsWith("https://", true) || value.startsWith("http://", true)) return value
 
         val isLocalAddress = value.matches(
@@ -23,6 +23,13 @@ object BrowserUtils {
         )
         if (looksLikeDomain) return "https://$value"
 
+        return null
+    }
+
+    fun resolveAddress(input: String, engine: String): String {
+        val value = input.trim()
+        if (value.isEmpty()) return homeUrl(engine)
+        directAddress(value)?.let { return it }
         val query = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
         return when (engine.lowercase()) {
             "google" -> "https://www.google.com/search?q=$query"

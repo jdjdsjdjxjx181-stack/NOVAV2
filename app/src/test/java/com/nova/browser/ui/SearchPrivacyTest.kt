@@ -17,7 +17,7 @@ class SearchPrivacyTest {
 
     @Test fun skipAddressesAndSensitiveLookingInput() {
         for (input in listOf("localhost:9000","https://example.org","test.ru","127.0.0.1",
-            "пример.рф","my@mail.com","где example.org","token=12345","мой пароль xyz",
+            "пример.рф","staging-.example","foo.-bar","foo.-bar#part","my@mail.com","где example.org","token=12345","мой пароль xyz","токен abc","Секрет QWE","мой token xxx",
             "api key abc","sk-abcdefghijk","123456789 телефон","file:///tmp/hello","about:blank"))
             assertNull(input,grant.eligible(input))
     }

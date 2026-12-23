@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -206,6 +205,8 @@ fun NovaApp() {
     var tabs by remember { mutableStateOf(listOf(BrowserTab(url = if (preferences.startPage == "search") BrowserUtils.homeUrl(preferences.searchEngine) else "about:blank"))) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     val webViews = remember { mutableStateMapOf<String, WebView>() }
+    // A reattached tab already has its page. Only explicit navigation may issue another load.
+    val pendingLoads = remember { mutableStateMapOf<String, String>() }
     val progressByTab = remember { mutableStateMapOf<String, Int>() }
     DisposableEffect(Unit) {
         onDispose {
@@ -263,6 +264,7 @@ fun NovaApp() {
     fun navigate(url: String) {
         shelf = false
         previews.forget(activeTabId)
+        pendingLoads.remove(activeTabId)
         if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
             webViews[activeTabId]?.let { view ->
                 view.stopLoading()
@@ -273,12 +275,14 @@ fun NovaApp() {
             return
         }
         val resolved = BrowserUtils.resolveAddress(url, preferences.searchEngine)
+        pendingLoads[activeTabId] = resolved
         updateTab(activeTabId) { it.copy(url = resolved, title = "Загрузка…") }
         page = NovaPage.Browser
     }
 
     fun closeTab(tabId: String) {
         previews.forget(tabId)
+        pendingLoads.remove(tabId)
         progressByTab.remove(tabId)
         webViews.remove(tabId)?.let { view ->
             runCatching {
@@ -585,7 +589,6 @@ fun NovaApp() {
                                 reportProgress = { id, value -> if (id in webViews) progressByTab[id] = value },
                                 providerName = activeProvider,
                                 apiConnected = activeAssistant.apiEnabled && activeApiKeyAvailable,
-                                panelAlpha = preferences.panelAlpha,
                                 cornerRadius = preferences.cornerRadius,
                                 onAddressSubmit = ::navigate,
                                 onNewTab = {
@@ -614,6 +617,7 @@ fun NovaApp() {
                                     }
                                 },
                                 webViews = webViews,
+                                pendingLoads = pendingLoads,
                                 onBack = {
                                     val view = webViews[activeTabId]
                                     if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else navigate("about:blank")
@@ -850,7 +854,6 @@ private fun BrowserPage(
     reportProgress: (String, Int) -> Unit,
     providerName: String,
     apiConnected: Boolean,
-    panelAlpha: Float,
     cornerRadius: Float,
     onAddressSubmit: (String) -> Unit,
     onNewTab: () -> Unit,
@@ -864,6 +867,7 @@ private fun BrowserPage(
     onUrlChanged: (String, String) -> Unit,
     onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
+    pendingLoads: MutableMap<String, String>,
     onBack: () -> Unit,
     onHome: () -> Unit,
     onReload: () -> Unit
@@ -877,19 +881,18 @@ private fun BrowserPage(
                 BrowserAddress(tab.url, tabs.size, recent, onAddressSubmit, onReload, onShowTabs, onNewTab)
             }
         } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrandMark(size = 34.dp)
-            Column(Modifier.weight(1f)) {
-                Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                Text("$searchEngine  ·  " + tr("Вкладок: ","Tabs: ") + tabs.size, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrandMark(size = 34.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Text("$searchEngine  ·  " + tr("Вкладок: ","Tabs: ") + tabs.size, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                }
+                IconButton(onClick = onShowTabs) {
+                    Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
+                }
+                IconButton(onClick = onOpenAssistant) { Icon(NovaIcons.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
+                IconButton(onClick = onNewTab) { Icon(NovaIcons.Add, contentDescription = tr("Новая вкладка","New tab")) }
             }
-            IconButton(onClick = onShowTabs) {
-                Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
-            }
-            IconButton(onClick = onOpenAssistant) { Icon(NovaIcons.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
-            IconButton(onClick = onNewTab) { Icon(NovaIcons.Add, contentDescription = tr("Новая вкладка","New tab")) }
-        }
-
         }
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -905,18 +908,22 @@ private fun BrowserPage(
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { viewContext ->
-                            webViews[tab.id] ?: createWebView(
+                            webViews[tab.id]?.also { existing ->
+                                (existing.parent as? android.view.ViewGroup)?.removeView(existing)
+                            } ?: createWebView(
                                 context = viewContext,
                                 onUrlChanged = { url -> onUrlChanged(tab.id, url) },
                                 onVisitedPage = { url, title -> latestVisit(tab.id, url, title) },
                                 onProgressChanged = { progress -> reportProgress(tab.id, progress) }
                             ).also { created ->
                                 webViews[tab.id] = created
+                                created.loadUrl(pendingLoads.remove(tab.id) ?: tab.url)
                             }
                         },
                         update = { webView ->
-                            if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
-                                webView.loadUrl(tab.url)
+                            pendingLoads[tab.id]?.let { target ->
+                                pendingLoads.remove(tab.id)
+                                webView.loadUrl(target)
                             }
                         }
                     )

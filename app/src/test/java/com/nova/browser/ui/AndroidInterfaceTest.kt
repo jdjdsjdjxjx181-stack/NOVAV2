@@ -18,10 +18,21 @@ import org.robolectric.annotation.Config
 class AndroidInterfaceTest {
     @get:Rule val compose = createComposeRule()
 
+    private lateinit var root: android.view.View
+
+    private fun currentWebView(view: android.view.View = root): android.webkit.WebView? {
+        if (view is android.webkit.WebView) return view
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
+            currentWebView(view.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
     private fun start(font: Float) {
         val store = NovaStore(RuntimeEnvironment.getApplication())
         store.savePreferences(NovaPreferences(animations=false,showNews=false))
         compose.setContent {
+            root = androidx.compose.ui.platform.LocalView.current.rootView
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,font)) { NovaApp() }
         }
     }
@@ -68,6 +79,18 @@ class AndroidInterfaceTest {
         compose.onNodeWithText("https://example.org",substring=true).assertExists()
         compose.onNodeWithContentDescription("Новая вкладка").performClick()
         compose.onNodeWithContentDescription("Вкладки: 2").assertExists()
+    }
+
+    @Test fun sameBrowserViewAfterChatCompanionAndShelf() {
+        start(1f)
+        compose.onNode(hasSetTextAction()).performTextInput("example.org")
+        compose.onNodeWithContentDescription("Перейти").performClick()
+        val first = compose.runOnIdle { checkNotNull(currentWebView()) }
+        for (page in listOf("Чат","Моя Юки","Вкладки: 1")) {
+            compose.onNodeWithContentDescription(page).performClick()
+            compose.onNodeWithContentDescription("Поиск").performClick()
+            compose.runOnIdle { Assert.assertSame(first, currentWebView()) }
+        }
     }
 
     @Test fun forecastExpansion() {

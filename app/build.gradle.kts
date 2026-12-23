@@ -26,6 +26,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // An optional, isolated UI review build. Never use a disposable CI key to update user data.
+        create("preview") {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"

@@ -35,7 +35,7 @@ internal class TabPreviews {
         forget(id)
         if (view == null || view.width <= 0 || view.height <= 0 || !view.isAttachedToWindow) return
         val factor = minOf(1f, 280f / view.width, 440f / view.height)
-        runCatching {
+        try {
             val bitmap = Bitmap.createBitmap((view.width * factor).toInt().coerceAtLeast(1),
                 (view.height * factor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bitmap)
@@ -43,6 +43,9 @@ internal class TabPreviews {
             canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
             view.draw(canvas)
             cache.put(id, bitmap.asImageBitmap())
+        } catch (_: RuntimeException) {
+            // A hardware-only surface may not support software snapshots. Show its domain instead.
+            forget(id)
         }
     }
 }
@@ -64,6 +67,15 @@ internal fun BrowserAddress(url: String, count: Int, recent: List<HistoryEntry>,
     var value by remember { mutableStateOf(TextFieldValue(url)) }
     val color = Neon.label()
     val accent = Neon.accent()
+    val origin = remember(url) {
+        val uri = Uri.parse(url)
+        val authority = uri.encodedAuthority?.substringAfterLast('@').orEmpty()
+        when {
+            authority.isEmpty() -> url
+            uri.scheme == "https" -> authority
+            else -> "${uri.scheme}://$authority"
+        }
+    }
     val hints = remember(editing, value.text, recent) {
         if (!editing) emptyList() else recent.filter { it.url != url &&
             (value.text == url || it.url.contains(value.text, true) || it.title.contains(value.text, true)) }.take(3)
@@ -72,7 +84,7 @@ internal fun BrowserAddress(url: String, count: Int, recent: List<HistoryEntry>,
     fun go(input: String) { leave(); submit(input.trim()) }
     LaunchedEffect(url, editing) { if (!editing) value = TextFieldValue(url) }
     BackHandler(enabled = editing) { leave() }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).crystal(999.dp, Neon.overPage, if (editing) Neon.cyan else null)
@@ -91,9 +103,13 @@ internal fun BrowserAddress(url: String, count: Int, recent: List<HistoryEntry>,
                     keyboardActions = KeyboardActions(onGo = { go(value.text) }),
                     decorationBox = { field ->
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                            if (value.text.isEmpty()) Text(tr("Поиск или адрес сайта","Search or type a URL"),
+                            if (!editing) {
+                                Text(origin, Modifier.clearAndSetSemantics {}, maxLines = 1,
+                                    fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color,
+                                    overflow = TextOverflow.StartEllipsis)
+                            } else if (value.text.isEmpty()) Text(tr("Поиск или адрес сайта","Search or type a URL"),
                                 color = color.copy(.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            field()
+                            Box(Modifier.alpha(if (editing) 1f else 0f)) { field() }
                         }
                     })
                 if (editing) GlassIcon(NovaIcons.ArrowForward, tr("Перейти","Go"), accent) { go(value.text) }

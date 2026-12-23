@@ -40,7 +40,7 @@ class NeonSamplesTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var view: View
     private val tabs = listOf(
-        BrowserTab("0","Северное сияние","https://sever.example"),
+        BrowserTab("0","Сияние","https://sever.example"),
         BrowserTab("1","Киото","https://tabi.example"),
         BrowserTab("2","Озёра Алтая","https://atlas.example"),
         BrowserTab("3","Дюны","https://dunes.example")
@@ -80,7 +80,7 @@ class NeonSamplesTest {
         }
         photograph("01-Browser")
         compose.onNodeWithContentDescription("Вкладки: 4").performClick()
-        compose.onNodeWithText("Северное сияние").assertIsDisplayed()
+        compose.onNodeWithText("Сияние").assertIsDisplayed()
         photograph("02-Tabs")
         compose.onNodeWithContentDescription("Моя Юки").performClick()
         compose.onNodeWithText("Погладить · 0").assertIsDisplayed()
@@ -88,6 +88,8 @@ class NeonSamplesTest {
         compose.onNodeWithContentDescription("Юки").performTouchInput {
             swipe(Offset(width*.33f,height*.15f), Offset(width*.62f,height*.21f), durationMillis=320)
         }
+        compose.onNodeWithText("Погладить · 1").assertExists()
+        compose.onNodeWithText("Погладить · 1").performClick()
         compose.onNodeWithText("Погладить · 1").assertExists()
         compose.runOnIdle { day = true }
         photograph("04-Light")

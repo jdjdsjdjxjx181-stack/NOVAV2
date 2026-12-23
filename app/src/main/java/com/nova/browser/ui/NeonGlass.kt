@@ -89,6 +89,14 @@ internal fun Modifier.crystal(
                 Color.White.copy(0f)), endY = h * .35f)
             val shine = Brush.verticalGradient(listOf(Color.White.copy(.29f), Color.White.copy(0f)),
                 endY = minOf(10.dp.toPx(), h / 3))
+            // The light bends toward the two near corners, then fades along the far edge.
+            val left = Offset(0f, h * .12f)
+            val right = Offset(size.width, h * .92f)
+            val falloff = minOf(size.width * .42f, h * 1.8f).coerceAtLeast(1f)
+            val cool = Brush.radialGradient(listOf(Neon.cyan.copy(.13f), Neon.cyan.copy(0f)), left, falloff)
+            val warm = Brush.radialGradient(listOf(Neon.violet.copy(.16f), Neon.violet.copy(0f)), right, falloff)
+            val inner = Brush.linearGradient(listOf(Color.White.copy(.34f),Color.White.copy(0f),
+                Neon.cyan.copy(.04f), Neon.violet.copy(.12f)), start = left, end = right)
             val line = 1.dp.toPx()
             val rect = Size((size.width - line).coerceAtLeast(0f), (h - line).coerceAtLeast(0f))
             val top = Offset(line / 2, line / 2)
@@ -97,9 +105,16 @@ internal fun Modifier.crystal(
                 edge.copy(alpha = 0f)), Offset(size.width * .5f, h), h.coerceAtLeast(48.dp.toPx()))
             onDrawWithContent {
                 drawRect(fill.copy(alpha = opacity))
+                drawRect(cool)
+                drawRect(warm)
                 drawRect(flare)
                 if (glow != null) drawRect(reflection)
                 drawContent()
+                if (rect.minDimension > 2 * line) {
+                    drawRoundRect(inner, Offset(line*1.5f, line*1.5f),
+                        Size(rect.width - 2*line, rect.height - 2*line),
+                        CornerRadius((r - line*1.5f).coerceAtLeast(0f)), style = Stroke(line*.7f))
+                }
                 drawRoundRect(bevel, top, rect, corner, style = Stroke(line))
                 drawRoundRect(shine, top, rect, corner, style = Stroke(line))
                 if (glow != null) drawRoundRect(edge, top, rect, corner, style = Stroke(line * 1.4f))

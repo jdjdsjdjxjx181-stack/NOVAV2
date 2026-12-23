@@ -57,3 +57,12 @@ jobs:
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Save native UI samples from offline test fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-design-samples
+          path: app/build/reports/neon/*.png
+          if-no-files-found: warn
+          retention-days: 7

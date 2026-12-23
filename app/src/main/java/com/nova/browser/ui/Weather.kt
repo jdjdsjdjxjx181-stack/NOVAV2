@@ -84,7 +84,7 @@ internal fun CityPicker(close: () -> Unit, choose: (Place) -> Unit) {
             results.forEach { place -> Line(place.name, onClick = { choose(place) }) }
             if (error.isNotBlank()) Text(error,color = MaterialTheme.colorScheme.error)
             TextButton(enabled = !busy, onClick = { error = ""; permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }) {
-                Icon(Icons.Default.MyLocation,null)
+                Icon(NovaIcons.MyLocation,null)
                 Text(tr(" Определить один раз"," Locate once"))
             }
             Text(tr("Open-Meteo получит название города при поиске или округлённые координаты для прогноза. Фоновое отслеживание выключено.",
@@ -96,14 +96,14 @@ internal fun CityPicker(close: () -> Unit, choose: (Place) -> Unit) {
 @Composable
 private fun conditions(code: Int, daylight: Boolean = true) = when (code) {
     0 -> (if (daylight) NovaIcons.WbSunny else NovaIcons.DarkMode) to tr("Ясно","Clear")
-    1,2 -> Icons.Default.CloudQueue to tr("Малооблачно","Partly cloudy")
-    3 -> Icons.Default.Cloud to tr("Пасмурно","Overcast")
-    45,48 -> Icons.Default.BlurOn to tr("Туман","Fog")
-    in 51..57 -> Icons.Default.Grain to tr("Морось","Drizzle")
-    in 61..67, in 80..82 -> Icons.Default.Umbrella to tr("Дождь","Rain")
-    in 71..77,85,86 -> Icons.Default.AcUnit to tr("Снег","Snow")
+    1,2 -> NovaIcons.CloudQueue to tr("Малооблачно","Partly cloudy")
+    3 -> NovaIcons.CloudQueue to tr("Пасмурно","Overcast")
+    45,48 -> NovaIcons.BlurOn to tr("Туман","Fog")
+    in 51..57 -> NovaIcons.Grain to tr("Морось","Drizzle")
+    in 61..67, in 80..82 -> NovaIcons.Umbrella to tr("Дождь","Rain")
+    in 71..77,85,86 -> NovaIcons.AcUnit to tr("Снег","Snow")
     95,96,99 -> NovaIcons.Thunderstorm to tr("Гроза","Thunderstorm")
-    else -> Icons.Default.CloudQueue to tr("Нет описания","Unknown")
+    else -> NovaIcons.CloudQueue to tr("Нет описания","Unknown")
 }
 
 private fun percent(value: Int?) = value?.let { "$it%" } ?: "—"
@@ -115,7 +115,7 @@ internal fun WeatherPanel(place: Place, data: Forecast?, failed: Boolean, busy: 
     val lang = LocalOptions.current.language
     Pane {
         if (place.name.isEmpty()) {
-            Line(tr("Погода","Weather"),tr("Выбрать город","Choose a city"),Icons.Default.CloudQueue,city)
+            Line(tr("Погода","Weather"),tr("Выбрать город","Choose a city"),NovaIcons.CloudQueue,city)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(city,Modifier.weight(1f)) { Text(place.name, maxLines=2, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
@@ -160,7 +160,7 @@ internal fun WeatherPanel(place: Place, data: Forecast?, failed: Boolean, busy: 
             Icon(icon,description,Modifier.size(18.dp))
         }
         Text(degrees,Modifier.weight(1f),fontSize=13.sp)
-        Icon(Icons.Default.WaterDrop,null,Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
+        Icon(NovaIcons.WaterDrop,null,Modifier.size(14.dp),tint=MaterialTheme.colorScheme.primary)
         Text(percent(rain),fontSize=13.sp)
     }
 }

@@ -34,12 +34,16 @@ internal data class BrowserActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BrowseDock(count: Int, actions: BrowserActions) {
+internal fun BrowseDock(count: Int, actions: BrowserActions, home: Boolean=false, internalPage: Boolean=false, canBookmark: Boolean=true) {
     val color = NovaSurface.label()
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(54.dp),
+    Row(Modifier.fillMaxWidth().background(NovaSurface.base()).padding(horizontal = 12.dp).height(54.dp).alpha(LocalOptions.current.iconAlpha.coerceAtLeast(.65f)),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        GlassIcon(NovaIcons.ArrowBack, tr("Назад","Back"),click = actions.back)
+        when {
+            home -> GlassIcon(NovaIcons.Bookmark,tr("Архив","Library"),click=actions.library)
+            internalPage -> GlassIcon(NovaIcons.Language,tr("Поиск","Search"),click=actions.back)
+            else -> GlassIcon(NovaIcons.ArrowBack, tr("Назад","Back"),click = actions.back)
+        }
         GlassIcon(NovaIcons.Add, tr("Новая вкладка","New tab"),click = actions.add)
         YukiShortcut(actions.room)
         val label = tr("Вкладки: $count","Tabs: $count")
@@ -64,8 +68,8 @@ internal fun BrowseDock(count: Int, actions: BrowserActions) {
                     Text(title,fontSize=17.sp)
                 }
             }
-            entry(tr("Домой","Home"),NovaIcons.Home,actions.home)
-            entry(tr("Добавить закладку","Add bookmark"),NovaIcons.Bookmark,actions.bookmark)
+            if (!home) entry(tr("Домой","Home"),NovaIcons.Home,actions.home)
+            if (canBookmark && !home) entry(tr("Добавить закладку","Add bookmark"),NovaIcons.Bookmark,actions.bookmark)
             entry(tr("История и закладки","History and bookmarks"),NovaIcons.History,actions.library)
             HorizontalDivider(color=color.copy(.1f))
             entry(tr("Чат","Chat"),NovaIcons.SmartToy,actions.chat)

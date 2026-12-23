@@ -1,6 +1,10 @@
 package com.nova.browser.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,13 +47,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 private val TETROMINO_COLORS = listOf(
-    Color(0xFF49D7F2),
-    Color(0xFF6F8CFF),
-    Color(0xFFFFA64D),
-    Color(0xFFFFD65A),
-    Color(0xFF61D99B),
-    Color(0xFFBE83FF),
-    Color(0xFFFF6E9A)
+    Color(0xFF94C9D7),
+    Color(0xFF859ADC),
+    Color(0xFFD59D75),
+    Color(0xFFE1C28A),
+    Color(0xFF89C7AF),
+    Color(0xFFBAACE6),
+    Color(0xFFD98FA7)
 )
 
 @Composable
@@ -86,12 +90,8 @@ fun TetrisPage(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = onBack) { Text("‹ Назад") }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Тетрис", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("Небольшая игра внутри NOVA", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-            }
+            GlassIcon(NovaIcons.ArrowBack,tr("Назад","Back"),click=onBack)
+            NovaHeading(tr("Тетрис","Tetris"),Modifier.weight(1f))
         }
 
         Row(
@@ -106,7 +106,7 @@ fun TetrisPage(
                 TetrisBoard(game = game, modifier = Modifier.fillMaxWidth().aspectRatio(0.5f))
                 if (game.paused || game.gameOver) {
                     Surface(
-                        color = Color(0xE8171024),
+                        color = NovaSurface.ink,
                         shape = RoundedCornerShape(16.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
                     ) {
@@ -127,7 +127,7 @@ fun TetrisPage(
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ScoreLine("Счёт", game.score.toString())
@@ -139,7 +139,7 @@ fun TetrisPage(
                         enabled = !game.gameOver,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.45f, 0.95f))
+                            containerColor = NovaSurface.tint()
                         )
                     ) { Text(if (game.paused) "Продолжить" else "Пауза") }
                     OutlinedButton(
@@ -147,8 +147,8 @@ fun TetrisPage(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Заново") }
                     Text(
-                        "Цель: заполняй горизонтальные ряды без пустот.",
-                        fontSize = 10.sp,
+                        "Собирай полные ряды.",
+                        fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.Center
                     )
@@ -171,7 +171,7 @@ fun TetrisPage(
             modifier = Modifier.fillMaxWidth(),
             enabled = !game.paused && !game.gameOver,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.45f, 0.95f))
+                containerColor = NovaSurface.tint()
             )
         ) { Text("Быстро опустить фигуру") }
     }
@@ -180,15 +180,22 @@ fun TetrisPage(
 @Composable
 private fun ScoreLine(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
         Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun ControlButton(label: String, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier.height(44.dp)) {
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    OutlinedButton(onClick=onClick,modifier=modifier.height(48.dp),contentPadding=PaddingValues(0.dp)) {
+        val action=when(label) {
+            "←" -> NovaIcons.ArrowBack to tr("Влево","Left")
+            "→" -> NovaIcons.ArrowForward to tr("Вправо","Right")
+            "↻" -> NovaIcons.Rotate to tr("Повернуть","Rotate")
+            "↓" -> NovaIcons.ArrowDown to tr("Вниз","Down")
+            else -> NovaIcons.Refresh to tr("Заново","Restart")
+        }
+        Icon(action.first,action.second)
     }
 }
 
@@ -200,7 +207,7 @@ private fun TetrisBoard(game: TetrisState, modifier: Modifier = Modifier) {
     Canvas(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF20B0815))
+            .background(Color(0xFF18191F))
             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
     ) {
         val cellWidth = size.width / BOARD_WIDTH

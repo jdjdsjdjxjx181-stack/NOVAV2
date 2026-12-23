@@ -62,9 +62,9 @@ internal fun CupsPage() {
                     phase=3
                 } else if(phase==4) lift.animateTo(1f,tween(if(motion) 240 else 0))
             }
-            Column(Modifier.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Text(tr("Где шарик?","Find the ball"),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    NovaHeading(tr("Где шарик?","Find the ball"),Modifier.weight(1f))
                     Box {
                         OutlinedButton({menu=true},enabled=phase !in 1..2,modifier=Modifier.heightIn(min=48.dp)) { Text(levels[level]) }
                         DropdownMenu(menu,{menu=false}) {
@@ -77,15 +77,23 @@ internal fun CupsPage() {
                         }
                     }
                 }
-                Text(tr("Очки ${score.points}   ·   Серия ${score.streak}   ·   Рекорд ${score.best}",
-                    "Points ${score.points}   ·   Streak ${score.streak}   ·   Best ${score.best}"))
+                Row(Modifier.fillMaxWidth().softPanel().padding(vertical=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                    listOf(tr("Очки","Score") to score.points,tr("Серия","Streak") to score.streak,
+                        tr("Рекорд","Best") to score.best).forEach { (name,value) ->
+                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(name,color=NovaSurface.muted(),fontSize=14.sp)
+                            Text(value.toString(),fontSize=24.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Medium)
+                        }
+                    }
+                }
+                val edge=if(NovaSurface.day()) Color(0xFF686685) else Color(0xFFB4B5CB)
                 val lane=minOf(96.dp,(width-12.dp*(plan.count-1))/plan.count)
                 val step=minOf(124.dp,(width-lane)/(plan.count-1))
                 val start=(width-lane-step*(plan.count-1))/2
                 Box(Modifier.fillMaxWidth().height(192.dp)) {
                     if(phase!=2 && phase!=3) Canvas(Modifier.matchParentSize()) {
                         val c=Offset(start.toPx()+positions[plan.ball].value*step.toPx()+lane.toPx()/2,126.dp.toPx())
-                        drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xFFFF2FD0)),c,15.dp.toPx()),15.dp.toPx(),c)
+                        drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xFFDB8665)),c,15.dp.toPx()),15.dp.toPx(),c)
                     }
                     positions.forEachIndexed { id,pos ->
                         val destination=pos.value.roundToInt()
@@ -111,20 +119,20 @@ internal fun CupsPage() {
                             Canvas(Modifier.fillMaxSize()) {
                                 val w=size.width
                                 val h=size.height
-                                val tint=if(!motion && (pair?.a==id || pair?.b==id)) Color(0xFFFF2FD0) else Color(0xFF00E5FF)
+                                val tint=if(!motion && (pair?.a==id || pair?.b==id)) Color(0xFFDB8665) else edge
                                 val path=Path().apply {
                                     moveTo(w*.055f,h*.85f)
                                     lineTo(w*.15f,h*.16f)
-                                    quadraticBezierTo(w*.46f,0f,w*.78f,h*.16f)
+                                    quadraticTo(w*.46f,0f,w*.78f,h*.16f)
                                     lineTo(w*.88f,h*.85f)
-                                    quadraticBezierTo(w*.46f,h,w*.055f,h*.85f)
+                                    quadraticTo(w*.46f,h,w*.055f,h*.85f)
                                     close()
                                 }
                                 drawOval(tint,Offset(w*.64f,h*.28f),Size(w*.33f,h*.37f),style=Stroke(4.dp.toPx()))
-                                drawPath(path,Brush.linearGradient(listOf(Color(0xFF386385),Color(0xFF242B4D),Color(0xFF573783))))
+                                drawPath(path,Brush.linearGradient(listOf(Color(0xFFBABBD1),Color(0xFF7F819D),Color(0xFF51536D))))
                                 drawPath(path,tint,style=Stroke(2.dp.toPx()))
                                 drawLine(Color.White.copy(.65f),Offset(w*.24f,h*.24f),Offset(w*.19f,h*.61f),3.dp.toPx(),StrokeCap.Round)
-                                drawCircle(Color.White,4.dp.toPx(),Offset(w*.48f,h*.46f))
+                                drawCircle(Color.White.copy(.66f),3.dp.toPx(),Offset(w*.48f,h*.46f))
                             }
                         }
                     }
@@ -137,6 +145,7 @@ internal fun CupsPage() {
                         else -> if(guess==plan.ball) tr("Хм… Ловко!","Nice!")+" +${10*(level+1)}"
                             else tr("Почти! Кружка №","Almost! Cup #")+(positions[plan.ball].value.toInt()+1)
                     })
+                    Spacer(Modifier.height(12.dp))
                     Button({serial++},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=phase==0 || phase==4) {
                         Text(if(phase==4) tr("Играть снова","Play again") else tr("Начать","Start"))
                     }

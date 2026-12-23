@@ -135,7 +135,7 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit, quit:()->Unit, searchOp
                     val tip=Path().apply {
                         moveTo(0f,0f)
                         lineTo(size.width,0f)
-                        quadraticBezierTo(size.width*.5f,size.height*1.9f,0f,0f)
+                        quadraticTo(size.width*.5f,size.height*1.9f,0f,0f)
                         close()
                     }
                     drawPath(tip,bubble)
@@ -188,8 +188,16 @@ internal fun CompanionPage(chat:()->Unit, game:()->Unit, quit:()->Unit, searchOp
                     }
                     Canvas(Modifier.matchParentSize()) {
                         val t=motion.value
-                        if(zone==TouchZone.HEAD && t<1f) for(x in listOf(.357f,.519f))
-                            drawOval(Color(1f,.24f,.52f,.42f*sin(t*3.14159f)),Offset(size.width*x,size.height*.222f),Size(size.width*.072f,size.height*.024f))
+                        if(zone==TouchZone.HEAD && t<1f) {
+                            fun blush(x: Float,y: Float) {
+                                val center=Offset(size.width*x,size.height*y)
+                                val radius=size.width*.057f
+                                val tint=Color(1f,.24f,.43f,.37f*sin(t*3.14159f))
+                                drawCircle(Brush.radialGradient(listOf(tint,Color.Transparent),center,radius),radius,center)
+                            }
+                            blush(.344f,.263f)
+                            blush(.565f,.231f)
+                        }
                     }
                     if(zone==TouchZone.HAND) Text("👋",Modifier.align(Alignment.CenterEnd).graphicsLayer {
                         alpha=1-motion.value

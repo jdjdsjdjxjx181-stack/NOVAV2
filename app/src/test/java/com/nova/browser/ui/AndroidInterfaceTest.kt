@@ -65,6 +65,7 @@ class AndroidInterfaceTest {
     @Test fun settingsAtLargeFont() {
         start(1.3f)
         compose.onNodeWithContentDescription("Меню").performClick()
+        compose.onNodeWithText("Настройки").performClick()
         listOf("Основные","Внешний вид","ИИ и помощники","Юки","Браузер","Погода и новости","О приложении").forEach { label ->
             compose.onNodeWithText(label).performScrollTo().performClick()
             compose.onNodeWithContentDescription("Назад").performClick()
@@ -102,6 +103,52 @@ class AndroidInterfaceTest {
         compose.onNodeWithText("Настроить API").assertExists()
         compose.onNodeWithText("Закрыть").performClick()
         compose.onNodeWithText("Поиск или адрес сайта").assertExists()
+    }
+
+    private fun capture(name:String) {
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val b=android.graphics.Bitmap.createBitmap(root.width,root.height,android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b))
+            val folder=java.io.File("build/reports/neon").apply { mkdirs() }
+            java.io.File(folder,"$name.png").outputStream().use {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+        }
+    }
+
+    @Test fun startChatAndDraftSurviveSwitching() {
+        start(1f)
+        capture("06-Home")
+        compose.onNodeWithContentDescription("Чат с помощником").performClick()
+        capture("07-Chat")
+        compose.onNodeWithText("Анекдот").performClick()
+        compose.mainClock.advanceTimeBy(2100)
+        compose.onNodeWithText("Расскажи анекдот").assertExists()
+        compose.onNodeWithText("Ещё").assertExists()
+        capture("08-Offline")
+        compose.onNode(hasSetTextAction()).performTextInput("черновик")
+        compose.onNodeWithContentDescription("Поиск").performClick()
+        compose.onNodeWithContentDescription("Чат с помощником").performClick()
+        compose.onNodeWithText("черновик").assertExists()
+    }
+
+    @Test fun librarySettingsAndGameGallery() {
+        start(1f)
+        compose.onNodeWithContentDescription("Архив").performClick()
+        compose.onNodeWithText("Библиотека").assertIsDisplayed()
+        capture("09-Library")
+        compose.onNodeWithText("Угадай кружку").performScrollTo().performClick()
+        compose.onNodeWithText("Где шарик?").assertExists()
+        capture("10-Cups")
+        compose.onNodeWithContentDescription("Меню").performClick()
+        compose.onNodeWithText("Настройки").performClick()
+        capture("11-Settings")
+        compose.onNodeWithText("Основные").performClick()
+        compose.onNodeWithText("Тема").performClick()
+        compose.onNodeWithText("Светлая").performClick()
+        compose.onNodeWithContentDescription("Поиск").performClick()
+        capture("12-Day")
     }
 
     @Test fun forecastExpansion() {

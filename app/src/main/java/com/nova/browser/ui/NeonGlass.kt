@@ -61,3 +61,31 @@ internal fun Modifier.pressable(
     }.clickable(interactionSource = source, indication = null, enabled = enabled,
         role = Role.Button, onClickLabel = label, onClick = onClick)
 }
+
+/** One neutral palette for Compose components, dialogs and screen surfaces. */
+internal fun novaScheme(light: Boolean, accent: Color): androidx.compose.material3.ColorScheme {
+    val ink = NovaSurface.ink
+    val cloud = NovaSurface.cloud
+    val base = if (light) cloud else ink
+    val card = if (light) Color.White else Color(0xFF25262C)
+    val label = if (light) ink else cloud
+    val muted = if (light) Color(0xFF585A62) else Color(0xFFB7B8C2)
+    val border = if (light) Color(0xFFDCDDE3) else Color(0xFF3B3C45)
+    val detail = lerp(if (light) Color(0xFF504A96) else NovaSurface.lavender,accent,if(light) .09f else .17f)
+    val tonal = if(light) Color(0xFFE6E5F8) else Color(0xFF363549)
+    return (if(light) androidx.compose.material3.lightColorScheme() else androidx.compose.material3.darkColorScheme()).copy(
+        background=base,onBackground=label, surface=card,onSurface=label,
+        surfaceBright=card,surfaceDim=base,surfaceContainer=card,surfaceContainerLow=card,
+        surfaceContainerLowest=base,surfaceContainerHigh=card,surfaceContainerHighest=tonal,
+        surfaceVariant=tonal,onSurfaceVariant=muted,surfaceTint=Color.Transparent,
+        primary=detail,onPrimary=base,primaryContainer=tonal,onPrimaryContainer=label,
+        secondary=muted,onSecondary=base,secondaryContainer=tonal,onSecondaryContainer=label,
+        tertiary=detail,onTertiary=base,outline=muted,outlineVariant=border)
+}
+
+@Composable
+internal fun NovaHeading(text: String, modifier: Modifier = Modifier) {
+    androidx.compose.material3.Text(text,modifier,fontSize=27.sp,lineHeight=34.sp,
+        fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,letterSpacing=(-.7).sp,
+        color=NovaSurface.label())
+}

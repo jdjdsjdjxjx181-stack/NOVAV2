@@ -17,6 +17,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.filled.OpenInNew
@@ -523,38 +527,12 @@ fun NovaApp() {
     }
     val accent = colorFromHex(preferences.accentHex)
     val light = preferences.theme=="light" || (preferences.theme=="auto" && !androidx.compose.foundation.isSystemInDarkTheme())
-    val colors = if (light) {
-        lightColorScheme(
-            primary = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.39f),
-            onPrimary = Color.White,
-            secondary = Color(0xFF7752B9),
-            background = Color(0xFFF6F1FF),
-            surface = Color(0xFFE8F6FF),
-            onSurface = Color(0xFF211A2B)
-        )
-    } else {
-        darkColorScheme(
-            primary = accent,
-            primaryContainer = Color(0xFF51368A), onPrimaryContainer = Color.White,
-            onPrimary = Color(0xFF0F1220),
-            secondary = Color(0xFFE1E2ED),
-            background = Color(0xFF0F1220),
-            surface = Color(0xFF0F1220),
-            surfaceVariant = Color(0xFF232840),
-            onSurface = Color(0xFFFFFFFF)
-        )
-    }
-
-    val backgroundGradient = if (light) {
-        listOf(Color(0xFFEEF2FF), Color(0xFFF7F0FF), Color(0xFFE8F6FF))
-    } else {
-        listOf(Color(0xFF0F1220), Color(0xFF171B30), Color(0xFF1A1D2E))
-    }
-
+    val colors = remember(light,accent) { novaScheme(light,accent) }
+    val pageState = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val editing = WindowInsets.ime.getBottom(density) > 0
-    val sample = page == NovaPage.CompanionRoom || reviewing ||
-        (page == NovaPage.Browser && activeTab.url != "about:blank")
+    val edgeToEdge = page == NovaPage.CompanionRoom || page == NovaPage.Browser
+    val hasWallpaper = preferences.wallpaperUri!=null && (!edgeToEdge || (page==NovaPage.Browser && !reviewing && activeTab.url=="about:blank"))
     CompositionLocalProvider(LocalOptions provides preferences.copy(animations = preferences.animations && android.animation.ValueAnimator.areAnimatorsEnabled()),
         LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
     MaterialTheme(colorScheme = colors, shapes = androidx.compose.material3.Shapes(
@@ -562,37 +540,35 @@ fun NovaApp() {
         large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp))) {
         NovaGreeting {
             Scaffold(
-                modifier = if (sample) Modifier.background(NovaSurface.base()) else Modifier,
-                containerColor = Color.Transparent,
+                containerColor = NovaSurface.base(),
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    if (!editing && !sample) NovaNavigationBar(current = page, iconAlpha = preferences.iconAlpha, panelAlpha = preferences.panelAlpha,
-                        onSelect = {
-                            if (it == NovaPage.Browser) shelf = false
-                            page = it
-                        })
+                    if (!editing && !edgeToEdge) {
+                        Box(Modifier.background(NovaSurface.base()).windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                            BrowseDock(tabs.size,BrowserActions(
+                                back={ shelf=false; page=NovaPage.Browser },home={ navigate("about:blank") },
+                                add={ openNewTab() },tabs={ page=NovaPage.Browser; shelf=true },
+                                room={ page=NovaPage.CompanionRoom },chat={ page=NovaPage.Yuki },
+                                bookmark=::addCurrentBookmark,library={ page=NovaPage.Library },
+                                settings={ page=NovaPage.Settings },searchHelp={showSearchOptions=true}
+                            ),internalPage=true,canBookmark=activeTab.url!="about:blank")
+                        }
+                    }
                 }
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (sample) Modifier else Modifier.background(Brush.verticalGradient(backgroundGradient)))
                         .padding(innerPadding).consumeWindowInsets(innerPadding)
                 ) {
                     if (page == NovaPage.CompanionRoom) Terrace()
-                    if (preferences.wallpaperUri != null && !sample) {
-                    WallpaperLayer(preferences.wallpaperUri, blurRadius = 14.dp)
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                if (light) listOf(Color(0xEFFFFBFF), Color(0xDDF4F1FF))
-                                else listOf(Color(0xB70C0D1C), Color(0xE00D0D1C), Color(0xF40B0C17))
-                            )
-                        )
-                    )
+                    if (hasWallpaper) {
+                        WallpaperLayer(preferences.wallpaperUri, blurRadius=14.dp)
+                        Box(Modifier.fillMaxSize().background(NovaSurface.base().copy(alpha=.80f)))
                     }
                     Box(
-                        Modifier.fillMaxSize().padding(horizontal = if(sample) 0.dp else 12.dp)
+                        Modifier.fillMaxSize().padding(horizontal = if(edgeToEdge) 0.dp else 16.dp)
                             .graphicsLayer {
                                 alpha = pageEntryProgress.value
                                 translationY = (1f - pageEntryProgress.value) * 18.dp.toPx()
@@ -621,8 +597,8 @@ fun NovaApp() {
                                 dismissHint = search::clear,
                                 assisted = grant.allowed,
                                 onSearchOptions = { showSearchOptions = true },
-                                onRoom = { page = NovaPage.CompanionRoom },
-                                onSettings = { page = NovaPage.Settings },
+                                onRoom = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.CompanionRoom },
+                                onSettings = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Settings },
                                 onNewTab = {
                                     if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
                                     openNewTab()
@@ -639,8 +615,8 @@ fun NovaApp() {
                                 },
                                 onQuickLink = ::navigate,
                                 onOpenTetris = { page = NovaPage.Tetris },
-                                onOpenAssistant = { page = NovaPage.Yuki },
-                                onOpenLibrary = { page = NovaPage.Library },
+                                onOpenAssistant = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Yuki },
+                                onOpenLibrary = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Library },
                                 onOpenConnection = { connectionAssistantId = activeAssistant.id },
                                 onFollowLink = { id -> if (id==activeTabId) search.clear() },
                                 onUrlChanged = { tabId, url ->
@@ -672,7 +648,8 @@ fun NovaApp() {
                                 page=NovaPage.Yuki
                             }, game={cupOrigin=NovaPage.CompanionRoom; page=NovaPage.Cups})
                             NovaPage.Cups -> CupsPage()
-                            NovaPage.Yuki -> YukiPage(
+                            NovaPage.Yuki -> pageState.SaveableStateProvider("assistant-chat-"+activeAssistant.id) {
+                                YukiPage(
                                 assistant = activeAssistant,
                                 panelAlpha = preferences.panelAlpha,
                                 messages = activeChat,
@@ -707,7 +684,8 @@ fun NovaApp() {
                                     }
                                 },
                                 onOpenSettings = { connectionAssistantId = activeAssistant.id }
-                            )
+                                )
+                            }
                             NovaPage.Library -> LibraryPage(
                                 history = history,
                                 games = { page = NovaPage.Tetris },
@@ -746,6 +724,7 @@ fun NovaApp() {
                                     assistants = assistants.filterNot { it.id == id }
                                     store.saveAssistants(assistants)
                                     secrets.deleteAssistant(id)
+                                    pageState.removeState("assistant-chat-"+id)
                                     assistantChats.remove(id)
                                     store.clearChat(id)
                                     chatErrors.remove(id)
@@ -850,46 +829,6 @@ fun NovaApp() {
 }
 
 @Composable
-private fun NovaNavigationBar(current: NovaPage, iconAlpha: Float, panelAlpha: Float, onSelect: (NovaPage) -> Unit) {
-    val items = listOf(
-        Triple(NovaPage.Browser,tr("Поиск","Search"),NovaIcons.Language),
-        Triple(NovaPage.Yuki,tr("Чат","Chat"),NovaIcons.SmartToy),
-        Triple(NovaPage.CompanionRoom,tr("Моя Юки","My Yuki"),NovaIcons.Favorite),
-        Triple(NovaPage.Library,tr("Архив","Library"),NovaIcons.Bookmark),
-        Triple(NovaPage.Settings,tr("Меню","Menu"),NovaIcons.Settings)
-    )
-    NavigationBar(
-        modifier = Modifier
-            .padding(horizontal = 10.dp, vertical = 7.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=.16f), RoundedCornerShape(24.dp)),
-        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha + .22f).coerceIn(.82f,1f)),
-        tonalElevation = 0.dp
-    ) {
-        items.forEach { (target, label, icon) ->
-            val iconScale by animateFloatAsState(
-                targetValue = if (current == target) 1.08f else 1f,
-                animationSpec = tween(if (LocalOptions.current.animations) 240 else 0),
-                label = "navigationIconScale"
-            )
-            NavigationBarItem(
-                selected = current == target,
-                onClick = { onSelect(target) },
-                icon = {
-                    Icon(icon,label,Modifier.size(24.dp).scale(iconScale).alpha(iconAlpha),
-                        tint = if (current == target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.75f))
-                },
-                label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                alwaysShowLabel = false,
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = (panelAlpha * 0.34f).coerceIn(0.10f, 0.34f))
-                )
-            )
-        }
-    }
-}
-
-@Composable
 private fun BrowserPage(
     tab: BrowserTab,
     tabs: List<BrowserTab>,
@@ -929,20 +868,6 @@ private fun BrowserPage(
     val pageOpen = tab.url != "about:blank"
     val ime = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (pageOpen) 0.dp else 8.dp)) {
-        if (!pageOpen) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BrandMark(size = 34.dp)
-                Column(Modifier.weight(1f)) {
-                    Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                    Text("$searchEngine  ·  " + tr("Вкладок: ","Tabs: ") + tabs.size, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                }
-                IconButton(onClick = onShowTabs) {
-                    Icon(NovaIcons.Tab, contentDescription = tr("Вкладки: ${tabs.size}","Tabs: ${tabs.size}"))
-                }
-                IconButton(onClick = onOpenAssistant) { Icon(NovaIcons.SmartToy, contentDescription = tr("Чат с помощником","Assistant chat")) }
-                IconButton(onClick = onNewTab) { Icon(NovaIcons.Add, contentDescription = tr("Новая вкладка","New tab")) }
-            }
-        }
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             color = Color.Transparent,
@@ -994,9 +919,9 @@ private fun BrowserPage(
             key(tab.id) {
                 BrowserAddress(tab.url,recent,assisted,onAddressSubmit,onQuickLink,onReload,onSearchOptions)
             }
-            if (!ime) BrowseDock(tabs.size,BrowserActions(onBack,onHome,onNewTab,onShowTabs,onRoom,
-                onOpenAssistant,onBookmark,onOpenLibrary,onSettings,onSearchOptions))
         }
+        if (!ime) BrowseDock(tabs.size,BrowserActions(onBack,onHome,onNewTab,onShowTabs,onRoom,
+            onOpenAssistant,onBookmark,onOpenLibrary,onSettings,onSearchOptions),home=!pageOpen)
     }
 }
 
@@ -1121,147 +1046,72 @@ private fun YukiPage(
 
     val compactChat = WindowInsets.ime.getBottom(LocalDensity.current)>0 || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
     val speakingNow = mouthOpen && assistant.mouthAnimationEnabled && LocalOptions.current.animations
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!compactChat) Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = (panelAlpha * 0.92f).coerceIn(0.12f, 0.96f)),
-            shape = RoundedCornerShape(24.dp),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = if (sending) 0.42f else 0.22f)
-            )
-        ) {
+    var tools by remember(assistant.id) { mutableStateOf(false) }
+    var clearRequested by remember(assistant.id) { mutableStateOf(false) }
+    if (clearRequested) AlertDialog(
+        onDismissRequest={ clearRequested=false },
+        title={ Text(tr("Очистить этот чат?","Clear this chat?")) },
+        text={ Text(tr("Сообщения в этом диалоге будут удалены с устройства.","This conversation will be deleted from this device.")) },
+        confirmButton={ TextButton({clearRequested=false; onClear()},enabled=!sending){ Text(tr("Очистить","Clear")) } },
+        dismissButton={ TextButton({clearRequested=false}){ Text(tr("Отмена","Cancel")) } })
+    Column(Modifier.fillMaxSize().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).pressable(onClick=agents).heightIn(min=52.dp),verticalArrangement=Arrangement.Center) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(assistant.name,Modifier.weight(1f,fill=false),fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Icon(NovaIcons.ExpandMore,tr("Помощники","Assistants"),Modifier.size(20.dp))
+                }
+                val state = when {
+                    validatingApi -> tr("Проверяю ключ…","Checking key…")
+                    sending -> tr("Отвечает…","Replying…")
+                    offlineMode -> tr("Офлайн","Offline")
+                    !apiKeyAvailable -> tr("Нужен ключ","Missing key")
+                    else -> "$provider · $model"
+                }
+                Text(state,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=NovaSurface.muted())
+            }
+            TextButton(onClick={
+                if(!apiKeyAvailable) onOpenSettings() else onToggleApiMode(!apiEnabled)
+            }, enabled=!validatingApi && !sending) {
+                Text(if (apiEnabled && apiKeyAvailable) tr("API вкл.","API on") else tr("Включить API","Enable API"),fontSize=14.sp)
+            }
             Box {
-                Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(start = 14.dp, end = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        tr("ЛИЧНЫЙ ПОМОЩНИК","PERSONAL ASSISTANT"),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        when {
-                            sending && offlineMode -> tr("Отвечает · офлайн","Replying offline")
-                            sending && !apiKeyAvailable -> tr("Отвечает · API-ключ не найден","Missing API key")
-                            sending -> tr("Отвечает · $provider · $model","Replying · $provider · $model")
-                            offlineMode -> tr("Офлайн · локальные ответы","Offline · local replies")
-                            !apiKeyAvailable -> tr("API включён · ключ не найден","API enabled · missing key")
-                            else -> "API · $provider · $model"
-                        },
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        if (assistant.id == "yuki") when {
-                            error != null -> "Тц… Проверим настройки?"
-                            sending -> "Секунду, я думаю!"
-                            mouthOpen -> "Слушай внимательно…"
-                            messages.isEmpty() -> "О, опять ты? Привет…"
-                            else -> "Ну как, помогла?"
-                        }
-                        else assistant.style,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (validatingApi) LinearProgressIndicator(Modifier.width(20.dp))
-                        Switch(
-                            checked = apiEnabled,
-                            onCheckedChange = onToggleApiMode,
-                            enabled = !validatingApi && !sending,
-                            modifier = Modifier.size(width = 52.dp, height = 48.dp)
-                        )
-                        IconButton(onClick = { showReplyColorDialog = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Filled.Palette, contentDescription = tr("Цвет текста ответов","Reply text color"), modifier = Modifier.size(17.dp))
-                        }
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(NovaIcons.Tune, contentDescription = tr("Настройки помощника","Assistant settings"), modifier = Modifier.size(17.dp))
-                        }
-                        IconButton(
-                            onClick = onClear,
-                            enabled = !sending,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(NovaIcons.Delete, contentDescription = tr("Очистить чат","Clear chat"), modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier.size(94.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.size(90.dp).clip(CircleShape).background(
-                            Brush.radialGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                    )
-                    AssistantStageCharacter(
-                        assistant = assistant,
-                        size = 92.dp,
-                        speaking = speakingNow,
-                        expression = if (sending) chatExpression(messages.lastOrNull { it.role=="user" }?.text.orEmpty()) else Expression.REST,
-                        mouthAnimationEnabled = assistant.mouthAnimationEnabled
-                    )
-                }
+                GlassIcon(NovaIcons.More,tr("Действия чата","Chat actions")) { tools=true }
+                DropdownMenu(expanded=tools,onDismissRequest={ tools=false }) {
+                    DropdownMenuItem(text={Text(tr("Настройки помощника","Assistant settings"))},
+                        leadingIcon={Icon(NovaIcons.Tune,null)},onClick={tools=false;onOpenSettings()})
+                    DropdownMenuItem(text={Text(tr("Цвет текста ответов","Reply text color"))},
+                        leadingIcon={Icon(NovaIcons.Palette,null)},onClick={tools=false;showReplyColorDialog=true})
+                    DropdownMenuItem(text={Text(tr("Очистить чат","Clear chat"))},enabled=!sending,
+                        leadingIcon={Icon(NovaIcons.Delete,null)},onClick={tools=false;clearRequested=true})
                 }
             }
         }
-
-        LazyColumn(
-            state = chatListState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
+        if (!compactChat) {
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                AssistantStageCharacter(assistant=assistant,size=if(messages.isEmpty()) 144.dp else 90.dp,
+                    speaking=speakingNow,expression=when {
+                        sending -> chatExpression(messages.lastOrNull { it.role=="user" }?.text.orEmpty())
+                        messages.isEmpty() -> Expression.WARM
+                        else -> Expression.REST
+                    },mouthAnimationEnabled=assistant.mouthAnimationEnabled)
+            }
+        }
+        LazyColumn(state=chatListState,modifier=Modifier.weight(1f).fillMaxWidth(),
+            contentPadding=PaddingValues(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if (messages.isEmpty()) {
-                item(key = "welcome-" + assistant.id) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistantChibiAvatar(assistant, 48.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-                            shape = RoundedCornerShape(18.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text(
-                                    when {
-                                        offlineMode && assistant.id == "yuki" -> "Ну вот ты и здесь. Я, между прочим, не скучала…"
-                                        offlineMode -> assistant.name + " на связи в автономном режиме."
-                                        else -> "Ну? Что будем разбирать?"
-                                    },
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    if (offlineMode) {
-                                        tr("Пока отвечаю подготовленными локальными фразами. Для свободного диалога подключи API.","Offline replies use local phrases. Connect an API for full conversations.")
-                                    } else {
-                                        tr("Напиши вопрос — ответ появится постепенно, а аватар будет двигать ртом во время речи.","Ask a question to start a conversation.")
-                                    },
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            }
-                        }
+                item(key="welcome-"+assistant.id) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Text(if(offlineMode) tr("Поболтаем?","Shall we chat?") else tr("Чем помочь?","How can I help?"),
+                            fontSize=24.sp,fontWeight=FontWeight.SemiBold)
+                        Text(when {
+                            offlineMode && assistant.id=="yuki" -> tr("Сейчас я офлайн. Могу рассказать анекдот или сыграть с тобой в кружки.","I’m offline. Try a joke or a game of cups.")
+                            offlineMode -> tr("Сейчас доступны короткие ответы без сети.","Short local replies are available offline.")
+                            else -> tr("Напиши вопрос или воспользуйся микрофоном.","Type a question or use the mic.")
+                        },color=NovaSurface.muted(),fontSize=16.sp,lineHeight=23.sp,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        if (offlineMode) TextButton(onOpenSettings) { Text(tr("Настроить подключение","Set up connection")) }
                     }
                 }
             }
@@ -1283,34 +1133,25 @@ private fun YukiPage(
                     if (fromUser) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Surface(
-                                modifier = Modifier.widthIn(max = 320.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = panelAlpha),
-                                shape = RoundedCornerShape(18.dp)
+                                modifier = Modifier.widthIn(max = 300.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(20.dp,20.dp,6.dp,20.dp)
                             ) {
                                 Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                    Text(tr("Ты","You"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f), fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
+                                    Text(message.text, fontSize = 16.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AssistantChibiAvatar(
-                                assistant,
-                                42.dp,
-                                speaking = animateThisMessage && mouthOpen,
-                                mouthAnimationEnabled = assistant.mouthAnimationEnabled
-                            )
+
                             Surface(
-                                modifier = Modifier.widthIn(max = 320.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-                                shape = RoundedCornerShape(18.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                modifier = Modifier.widthIn(max = 300.dp),
+                                color = NovaSurface.raised(),
+                                shape = RoundedCornerShape(20.dp,20.dp,20.dp,6.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NovaSurface.label().copy(.07f))
                             ) {
                                 Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                    Text(assistant.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.height(3.dp))
                                     if (animateThisMessage) {
                                         TypewriterText(
                                             text = message.text,
@@ -1324,7 +1165,7 @@ private fun YukiPage(
                                             }
                                         )
                                     } else {
-                                        Text(message.text, fontSize = 15.sp, lineHeight = 23.sp, color = replyColor, fontWeight = FontWeight.Medium)
+                                        Text(message.text, fontSize = 16.sp, lineHeight = 23.sp, color = replyColor, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -1336,21 +1177,14 @@ private fun YukiPage(
             if (streamingText.isNotBlank()) {
                 item(key = "streaming-" + assistant.id) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistantChibiAvatar(
-                            assistant,
-                            42.dp,
-                            speaking = mouthOpen,
-                            mouthAnimationEnabled = assistant.mouthAnimationEnabled
-                        )
+
                         Surface(
-                            modifier = Modifier.widthIn(max = 320.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-                            shape = RoundedCornerShape(18.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            modifier = Modifier.widthIn(max = 300.dp),
+                            color = NovaSurface.raised(),
+                            shape = RoundedCornerShape(20.dp,20.dp,20.dp,6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, NovaSurface.label().copy(.07f))
                         ) {
                             Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                                Text(assistant.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(3.dp))
                                 StreamingQueueText(
                                     streamKey = assistant.id,
                                     text = streamingText,
@@ -1371,7 +1205,7 @@ private fun YukiPage(
                 item(key = "typing-" + assistant.id) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AssistantChibiAvatar(assistant, 42.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
-                        Text(assistant.name + " готовит ответ…", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text(assistant.name + " готовит ответ…", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                         TypingDots()
                     }
                 }
@@ -1379,8 +1213,8 @@ private fun YukiPage(
 
             if (error != null) {
                 item(key = "error-" + assistant.id) {
-                    Surface(color = Color(0xFF44202F), shape = RoundedCornerShape(12.dp)) {
-                        Text(error, modifier = Modifier.padding(12.dp), color = Color(0xFFFFD8E0), fontSize = 12.sp)
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+                        Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 14.sp)
                     }
                 }
             }
@@ -1388,18 +1222,18 @@ private fun YukiPage(
 
         if (!compactChat) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             if (assistant.id=="yuki") {
-                TextButton(onClick={onSend("Расскажи анекдот")},enabled=!sending,modifier=Modifier.height(48.dp)) {
+                OutlinedButton(onClick={onSend("Расскажи анекдот")},enabled=!sending,modifier=Modifier.height(48.dp)) {
                     Text(if (messages.lastOrNull { it.role=="user" }?.text=="Расскажи анекдот") tr("Ещё","Another") else tr("Анекдот","Joke"))
                 }
-                TextButton(onClick={onSend("Расскажи что-нибудь")},enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Расскажи","Story")) }
+                OutlinedButton(onClick={onSend("Расскажи что-нибудь")},enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Расскажи","Story")) }
             }
-            TextButton(onClick=agents,modifier=Modifier.height(48.dp)) { Text(tr("Помощники","Assistants")) }
-            TextButton(onClick=onLocalPhrase,enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Фраза","Phrase")) }
+            
+            OutlinedButton(onClick=onLocalPhrase,enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Фраза","Phrase")) }
         }
         Surface(
             modifier = Modifier,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
-            shape = RoundedCornerShape(20.dp)
+            color = NovaSurface.raised(),
+            shape = RoundedCornerShape(32.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick={
@@ -1412,7 +1246,7 @@ private fun YukiPage(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text(tr("Напиши ","Message ") + assistant.name + "…", fontSize = 13.sp) },
+                    placeholder = { Text(tr("Сообщение…","Message…"), fontSize = 16.sp) },
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1440,23 +1274,24 @@ private fun YukiPage(
                             onSend(outgoing)
                         }
                     },
-                    enabled = input.isNotBlank() && !sending
-                ) { Icon(NovaIcons.Send, contentDescription = tr("Отправить","Send"), tint = MaterialTheme.colorScheme.primary) }
+                    enabled = input.isNotBlank() && !sending,
+                    modifier=Modifier.size(48.dp).clip(CircleShape).background(if(input.isNotBlank() && !sending) NovaSurface.label() else NovaSurface.label().copy(.08f))
+                ) { Icon(NovaIcons.Send, contentDescription=tr("Отправить","Send"), tint=if(input.isNotBlank() && !sending) NovaSurface.base() else NovaSurface.muted()) }
             }
         }
     }
     if (showReplyColorDialog) {
-        val replyColors = listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8")
+        val replyColors = if(NovaSurface.day()) listOf("#15161A","#504A96","#25545B","#662B45","#38563B","#694720") else listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8")
         AlertDialog(
             onDismissRequest = { showReplyColorDialog = false },
             title = { Text(tr("Цвет ответов · ${assistant.name}","Reply color · ${assistant.name}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("Выбери оттенок, который хорошо читается на тёмном фоне.","Choose a color with good contrast."), fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Выбери оттенок для ответов. При низком контрасте используется основной цвет текста.","Choose a color with good contrast."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                     FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         replyColors.forEach { hex ->
                             Box(
-                                Modifier.size(32.dp).clip(CircleShape).background(colorFromHex(hex))
+                                Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(hex))
                                     .border(if (replyColorDraft.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                                     .clickable { replyColorDraft = hex },
                                 contentAlignment = Alignment.Center
@@ -1707,39 +1542,60 @@ private fun LibraryPage(
     onRemoveBookmark: (String) -> Unit,
     onClearHistory: () -> Unit
 ) {
-    var selected by remember { mutableStateOf("Закладки") }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr("Библиотека","Library"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        val libraryContext = LocalContext.current
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick=cups,modifier=Modifier.height(48.dp)) { Text(tr("Кружки","Cups")) }
-            OutlinedButton(onClick=games,modifier=Modifier.height(48.dp)) { Text(tr("Тетрис","Tetris")) }
-            OutlinedButton(onClick={libraryContext.openDownloads()},modifier=Modifier.height(48.dp)) { Text(tr("Загрузки","Downloads")) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selected == "Закладки", onClick = { selected = "Закладки" }, label = { Text(tr("Закладки (${bookmarks.size})","Bookmarks (${bookmarks.size})")) })
-            FilterChip(selected = selected == "История", onClick = { selected = "История" }, label = { Text(tr("История (${history.size})","History (${history.size})")) })
-        }
-        if (selected == "История") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClearHistory, enabled = history.isNotEmpty()) { Text(tr("Очистить историю","Clear history")) }
-            }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (selected == "Закладки") {
-                if (bookmarks.isEmpty()) item { EmptyState(tr("Здесь пока нет закладок","No bookmarks yet"), tr("Нажми на значок закладки в браузере, чтобы сохранить сайт.","Tap the bookmark icon to save a page."), panelAlpha) }
-                items(bookmarks, key = { it.url }) { item ->
-                    LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = {
-                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(NovaIcons.Delete, contentDescription = tr("Удалить закладку","Remove bookmark")) }
-                    })
+    var saved by remember { mutableStateOf(true) }
+    var query by remember { mutableStateOf("") }
+    var clearRequested by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val term=query.trim()
+    val pages=remember(saved,term,bookmarks,history) {
+        (if(saved) bookmarks.map { it.title to it.url } else history.map { it.title to it.url })
+            .filter { it.first.contains(term,true) || it.second.contains(term,true) }
+    }
+    if (clearRequested) AlertDialog(
+        onDismissRequest={clearRequested=false},title={Text(tr("Очистить историю?","Clear history?"))},
+        text={Text(tr("Закладки останутся на месте.","Your bookmarks will be kept."))},
+        confirmButton={TextButton({clearRequested=false;onClearHistory()}){Text(tr("Очистить","Clear"))}},
+        dismissButton={TextButton({clearRequested=false}){Text(tr("Отмена","Cancel"))}})
+    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),
+        contentPadding=PaddingValues(top=12.dp,bottom=20.dp)) {
+        item { Row(verticalAlignment=Alignment.CenterVertically) {
+            NovaHeading(tr("Библиотека","Library"),Modifier.weight(1f))
+            GlassIcon(NovaIcons.Download,tr("Загрузки","Downloads")) { context.openDownloads() }
+        } }
+        item { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+            shape=CircleShape,placeholder={Text(tr("Найти страницу","Find a page"))},
+            leadingIcon={Icon(NovaIcons.Search,null)},trailingIcon={
+                if(query.isNotEmpty()) GlassIcon(NovaIcons.Close,tr("Очистить поиск","Clear search")) {query=""}
+            }) }
+        item { Row(Modifier.fillMaxWidth().softPanel(40.dp).padding(4.dp)) {
+            listOf(true,false).forEach { b ->
+                val selected = b==saved
+                val caption = if(b) tr("Закладки","Bookmarks")+" · "+bookmarks.size else tr("История","History")+" · "+history.size
+                Box(Modifier.weight(1f).clip(CircleShape).background(if(selected) NovaSurface.label() else Color.Transparent)
+                    .pressable {saved=b}.heightIn(min=48.dp).padding(horizontal=6.dp),contentAlignment=Alignment.Center) {
+                    Text(caption,fontSize=15.sp,color=if(selected) NovaSurface.base() else NovaSurface.muted(),
+                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 }
-            } else {
-                if (history.isEmpty()) item { EmptyState(tr("История пуста","No history"), tr("Открытые страницы появятся здесь.","Visited pages will appear here."), panelAlpha) }
-                items(history, key = { "${it.url}_${it.visitedAt}" }) { item ->
-                    LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = null)
-                }
             }
+        } }
+        if(!saved && history.isNotEmpty()) item {
+            TextButton(onClick={clearRequested=true}) { Text(tr("Очистить историю","Clear history")) }
         }
+        if(pages.isEmpty()) item {
+            if(term.isNotEmpty()) EmptyState(tr("Ничего не найдено","No matches"),tr("Попробуй другое название или адрес.","Try a different title or address."),panelAlpha)
+            else if(saved) EmptyState(tr("Здесь пока нет закладок","No bookmarks yet"),tr("На открытой странице выбери «Добавить закладку» в меню ⋯.","Use Add bookmark in the page menu."),panelAlpha)
+            else EmptyState(tr("История пуста","No history"),tr("Открытые страницы появятся здесь.","Visited pages will appear here."),panelAlpha)
+        }
+        itemsIndexed(pages) { _, row ->
+            LibraryItem(row.first,row.second,panelAlpha,{onOpen(row.second)},if(!saved) null else {
+                { GlassIcon(NovaIcons.Delete,tr("Удалить закладку","Remove bookmark")) {onRemoveBookmark(row.second)} }
+            })
+        }
+        item { Text(tr("Игры","Games"),fontSize=18.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=10.dp)) }
+        item { Pane {
+            Line(tr("Угадай кружку","Find the ball"),icon=NovaIcons.Cup,onClick=cups)
+            Line(tr("Тетрис","Tetris"),icon=NovaIcons.SportsEsports,onClick=games)
+        } }
     }
 }
 
@@ -1751,11 +1607,11 @@ private fun LibraryItem(
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)?
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(16.dp)) {
+    Surface(color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 13.dp, top = 10.dp, bottom = 10.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.ifBlank { subtitle }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (trailing != null) trailing()
         }
@@ -1780,13 +1636,13 @@ private fun AssistantsPage(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(tr("Помощники","Assistants"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(tr("Выбирай Юки или создай своего персонажа.","Choose Yuki or create an assistant."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                NovaHeading(tr("Помощники","Assistants"))
+                Text(tr("Выбирай Юки или создай своего персонажа.","Choose Yuki or create an assistant."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
             }
             Button(
                 onClick = { creating = true },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = panelAlpha.coerceIn(0.42f, 0.94f))
+                    containerColor = NovaSurface.tint()
                 )
             ) { Icon(NovaIcons.Add, contentDescription = null); Text(tr("Создать","Create")) }
         }
@@ -1794,7 +1650,7 @@ private fun AssistantsPage(
             items(assistants, key = { it.id }) { profile ->
                 Surface(
                     modifier = Modifier,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha),
+                    color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha),
                     shape = RoundedCornerShape(18.dp),
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                 ) {
@@ -1808,14 +1664,14 @@ private fun AssistantsPage(
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(profile.name, fontWeight = FontWeight.Bold)
-                            Text(profile.personality, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (profile.id == selectedId) Text(tr("Выбран","Selected"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(profile.personality, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (profile.id == selectedId) Text(tr("Выбран","Selected"), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             TextButton(onClick = { onSelect(profile.id) }) { Text(tr("Выбрать","Select")) }
                             if (profile.isBuiltIn) {
                                 TextButton(onClick = { onConfigureConnection(profile) }) {
-                                    Text("API", fontSize = 10.sp)
+                                    Text("API", fontSize = 14.sp)
                                 }
                                 IconButton(onClick = { showYukiLockNotice = true }) {
                                     Icon(NovaIcons.Tune, contentDescription = "Характер и оформление Юки заблокированы")
@@ -1924,89 +1780,26 @@ private fun AssistantConnectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Подключение ИИ · ","AI connection · ") + profile.name) },
+        title = { Text(tr("Подключение · ","Connect · ") + profile.name) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 535.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 505.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     tr("Провайдер, модель и API-ключ сохраняются отдельно для этого помощника. Ключ шифруется Android Keystore и не используется другими агентами.","Provider, model and encrypted API key are saved separately for this assistant."),
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.secondary,
-                    lineHeight = 17.sp
+                    lineHeight = 20.sp
                 )
-                Surface(
-                    color = Color(0xB522194B),
-                    shape = RoundedCornerShape(17.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x99B79AFF))
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(NovaIcons.SmartToy, contentDescription = null, tint = Color(0xFFCAB6FF), modifier = Modifier.size(25.dp))
-                        Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(tr("Текущий провайдер","Current provider"), fontSize = 10.sp, color = Color(0xFFD4C8F6))
-                            Text(provider, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (keySaved) tr("Ключ сохранён • проверка доступна","Key saved · ready to verify") else tr("Ключ не добавлен • офлайн","No key · offline"),
-                                fontSize = 10.sp,
-                                color = if (keySaved) Color(0xFF9DEBC0) else Color(0xFFD4C8F6)
-                            )
-                        }
-                        if (provider == profile.provider) Icon(NovaIcons.Check, contentDescription = tr("Активный провайдер","Active provider"), tint = Color(0xFFBFA6FF))
-                    }
-                }
-                Text(tr("Доступные провайдеры","Available providers"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                providers.forEach { option ->
-                    val selected = provider == option
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            provider = option
-                            model = suggestedModelName(option)
-                            apiKeyDraft = ""
-                            keySaved = secrets.has(option, profile.id)
-                            availableModels = emptyList()
-                            keyStatus = ""
-                        },
-                        color = if (selected) Color(0xB43A2A78) else Color(0x751A153A),
-                        shape = RoundedCornerShape(15.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            if (selected) 1.4.dp else 1.dp,
-                            if (selected) Color(0xFFD4BEFF) else Color(0x668D79C8)
-                        )
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                when (option) {
-                                    "Google Gemini" -> NovaIcons.Language
-                                    "OpenAI" -> NovaIcons.Tune
-                                    "Groq" -> NovaIcons.SportsEsports
-                                    else -> NovaIcons.SmartToy
-                                },
-                                contentDescription = null,
-                                tint = if (selected) Color(0xFFE6D9FF) else Color(0xFFB7A7E8),
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(option, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(
-                                    when (option) {
-                                        "DeepSeek" -> "Быстрые модели для диалога"
-                                        "OpenAI" -> "GPT · универсальные модели"
-                                        "Google Gemini" -> "Модели Google"
-                                        else -> "Скорость и большой выбор моделей"
-                                    },
-                                    fontSize = 10.sp,
-                                    color = Color(0xFFD0C5EE)
-                                )
-                            }
-                            if (selected) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFFD3BFFF))
-                        }
+                Choice(tr("Провайдер","Provider"),provider,providers.map { it to it }) { option ->
+                    if (option!=provider && !checking) {
+                        provider=option
+                        model=suggestedModelName(option)
+                        apiKeyDraft=""
+                        keySaved=secrets.has(option,profile.id)
+                        availableModels=emptyList()
+                        keyStatus=""
                     }
                 }
                 OutlinedTextField(
@@ -2031,16 +1824,16 @@ private fun AssistantConnectionDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Button(
                         onClick = ::validateAndSaveKey,
                         enabled = !checking && (apiKeyDraft.isNotBlank() || keySaved),
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8055E9))
+                        modifier = Modifier.fillMaxWidth().heightIn(min=48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NovaSurface.tint())
                     ) {
                         Text(if (checking) tr("Проверка…","Checking…") else if (keySaved && apiKeyDraft.isBlank()) tr("Проверить ключ","Verify key") else tr("Проверить и сохранить","Verify and save"))
                     }
-                    TextButton(
+                    if (keySaved) TextButton(
                         onClick = {
                             secrets.delete(provider, profile.id)
                             apiKeyDraft = ""
@@ -2054,9 +1847,9 @@ private fun AssistantConnectionDialog(
                 if (keyStatus.isNotBlank()) {
                     Text(
                         keyStatus,
-                        fontSize = 11.sp,
-                        color = if (keySaved && keyStatus.startsWith("Ключ действителен")) Color(0xFF9DEBC0) else MaterialTheme.colorScheme.secondary,
-                        lineHeight = 16.sp
+                        fontSize = 14.sp,
+                        color = if (keySaved && keyStatus.startsWith("Ключ действителен")) NovaSurface.tint() else MaterialTheme.colorScheme.secondary,
+                        lineHeight = 20.sp
                     )
                 }
                 Text(
@@ -2064,9 +1857,9 @@ private fun AssistantConnectionDialog(
                         tr("Проверь ключ и нажми «Включить API». Сообщения чата будут отправляться выбранному провайдеру. Подсказки для поиска включаются отдельно.",
                             "Verify your key, then tap Enable API. Your chat will go to this provider. Search hints use a separate permission.")
                     else tr("После сохранения включи API в чате.","Enable the API in chat after saving."),
-                    fontSize = 11.sp,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.secondary,
-                    lineHeight = 16.sp
+                    lineHeight = 20.sp
                 )
             }
         },
@@ -2141,7 +1934,7 @@ private fun AssistantEditorDialog(
                     label = { Text(tr("Модель этого помощника","Assistant model")) },
                     singleLine = true
                 )
-                Text(tr("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.","Provider and model are saved per assistant."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.","Provider and model are saved per assistant."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val selectedAvatar = avatarUri
                     Box(
@@ -2169,19 +1962,19 @@ private fun AssistantEditorDialog(
                         )
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(tr("Аватар помощника","Assistant avatar"), fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                        Text(tr("Нажми на лицо в превью, чтобы поставить рот.","Tap the preview to position the mouth."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text(tr("Аватар помощника","Assistant avatar"), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text(tr("Нажми на лицо в превью, чтобы поставить рот.","Tap the preview to position the mouth."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                         TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text(tr("Выбрать изображение","Choose image")) }
                     }
                 }
                 OutlinedTextField(color, { color = it }, label = { Text(tr("Цвет аватара HEX","Avatar HEX color")) }, singleLine = true)
-                Text(tr("Положение рта на аватаре","Mouth position"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(tr("По горизонтали · ${(mouthX * 100).toInt()}%","Horizontal · ${(mouthX * 100).toInt()}%"), fontSize = 11.sp)
+                Text(tr("Положение рта на аватаре","Mouth position"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("По горизонтали · ${(mouthX * 100).toInt()}%","Horizontal · ${(mouthX * 100).toInt()}%"), fontSize = 14.sp)
                 Slider(value = mouthX, onValueChange = { mouthX = it }, valueRange = 0.05f..0.95f)
-                Text(tr("По вертикали · ${(mouthY * 100).toInt()}%","Vertical · ${(mouthY * 100).toInt()}%"), fontSize = 11.sp)
+                Text(tr("По вертикали · ${(mouthY * 100).toInt()}%","Vertical · ${(mouthY * 100).toInt()}%"), fontSize = 14.sp)
                 Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
-                Text(tr("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.","Choose the image first, then adjust the mouth position."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                Text(tr("Цвет текста ответов","Reply text color"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.","Choose the image first, then adjust the mouth position."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Цвет текста ответов","Reply text color"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
                         Box(
@@ -2205,9 +1998,9 @@ private fun AssistantEditorDialog(
                         checked = mouthAnimationEnabled,
                         onCheckedChange = { mouthAnimationEnabled = it }
                     )
-                    Text(tr("Анимация рта во время ответа","Animate speech"), fontSize = 12.sp)
+                    Text(tr("Анимация рта во время ответа","Animate speech"), fontSize = 14.sp)
                 }
-                Text(tr("Скорость печати · $typingSpeedMs мс на символ","Typing speed · $typingSpeedMs ms per character"), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(tr("Скорость печати · $typingSpeedMs мс на символ","Typing speed · $typingSpeedMs ms per character"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Slider(
                     value = typingSpeedMs.toFloat(),
                     onValueChange = { typingSpeedMs = it.toInt().coerceIn(10, 70) },
@@ -2316,11 +2109,11 @@ private fun SettingsPage(
     var reset by remember { mutableStateOf(false) }
     val sections = listOf(
         tr("Основные","General") to NovaIcons.Tune,
-        tr("Внешний вид","Appearance") to Icons.Filled.Palette,
+        tr("Внешний вид","Appearance") to NovaIcons.Palette,
         tr("ИИ и помощники","AI and assistants") to NovaIcons.SmartToy,
         tr("Юки","Yuki") to NovaIcons.Favorite,
         tr("Браузер","Browser") to NovaIcons.Language,
-        tr("Погода и новости","Weather and news") to Icons.Filled.CloudQueue,
+        tr("Погода и новости","Weather and news") to NovaIcons.CloudQueue,
         tr("О приложении","About") to NovaIcons.Info
     )
     val hints = listOf(
@@ -2344,16 +2137,20 @@ private fun SettingsPage(
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=8.dp)) {
             if(section>=0) IconButton({section=-1}) { Icon(NovaIcons.ArrowBack,tr("Назад","Back")) }
-            Text(sections.getOrNull(section)?.first ?: tr("Настройки","Settings"),fontWeight=FontWeight.Bold,fontSize=24.sp)
+            NovaHeading(sections.getOrNull(section)?.first ?: tr("Настройки","Settings"),Modifier.weight(1f))
         }
         key(section) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
             when(section) {
                 -1 -> item {
-                    Pane {
-                        sections.forEachIndexed { index, pair ->
-                            if(index!=0) HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.09f))
-                            Line(pair.first,hints[index],pair.second,{section=index})
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        listOf(0..1,2..3,4..5,6..6).forEach { range ->
+                            Pane {
+                                range.forEach { index ->
+                                    if (index!=range.first) HorizontalDivider(color=NovaSurface.label().copy(.08f))
+                                    Line(sections[index].first,hints[index],sections[index].second,{section=index})
+                                }
+                            }
                         }
                     }
                 }
@@ -2374,12 +2171,12 @@ private fun SettingsPage(
                         Toggle(tr("Показывать новости","Show news"),p.showNews){change(p.copy(showNews=it))}
                     } }
         item {
-            SettingsCard(title = tr("Оформление","Appearance"), icon = Icons.Filled.Palette, panelAlpha = preferences.panelAlpha) {
+            SettingsCard(title = tr("Оформление","Appearance"), icon = NovaIcons.Palette, panelAlpha = preferences.panelAlpha) {
                 Text(tr("Акцентный цвет","Accent color"))
                 FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
+                    listOf("#D8D6FE","#B8C6DE","#D3A7B5","#A4CFBA","#D0C6A7","#A78BFA","#8B5CF6","#D946EF","#60A5FA","#34D399","#00E5FF").forEach { hex ->
                         Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(colorFromHex(hex))
+                            Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(hex))
                                 .border(if (preferences.accentHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                                 .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
                             contentAlignment = Alignment.Center
@@ -2408,7 +2205,7 @@ private fun SettingsPage(
         }
         item {
             SettingsCard(title = tr("Обои","Wallpaper"), icon = NovaIcons.Favorite, panelAlpha = preferences.panelAlpha) {
-                Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onPickWallpaper,
@@ -2418,7 +2215,7 @@ private fun SettingsPage(
                     ) { Text(tr("Выбрать из галереи","Choose wallpaper")) }
                     TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text(tr("Убрать","Remove")) }
                 }
-                if (preferences.wallpaperUri != null) Text(tr("Обои установлены","Wallpaper applied"), color = Color(0xFF8FE1B1), fontSize = 11.sp)
+                if (preferences.wallpaperUri != null) Text(tr("Обои установлены","Wallpaper applied"), color = NovaSurface.tint(), fontSize = 14.sp)
             }
         }
 
@@ -2430,7 +2227,7 @@ private fun SettingsPage(
                     } }
         item {
             SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = NovaIcons.SmartToy, panelAlpha = preferences.panelAlpha) {
-                Text(tr("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».","Defaults apply to new assistants. Edit existing profiles in Assistants."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».","Defaults apply to new assistants. Edit existing profiles in Assistants."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 Choice(tr("Провайдер по умолчанию","Default provider"),preferences.provider,providers.map { it to it }) { provider ->
                     onPreferencesChange(preferences.copy(provider=provider,model=suggestedModelName(provider)))
                 }
@@ -2448,20 +2245,20 @@ private fun SettingsPage(
                         placeholder = { Text(suggestedModels) },
                         singleLine = true
                     )
-                    Text(tr("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.","Verify your API key to list available models."), fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                    Text(tr("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.","Verify your API key to list available models."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
         item {
             SettingsCard(title = tr("API-ключи","API keys"), icon = NovaIcons.Tune, panelAlpha = preferences.panelAlpha) {
-                Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                 providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
                     val saved = savedKeyState[provider] ?: secrets.has(provider)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(provider, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(if (saved) "Сохранён" else "Не добавлен", fontSize = 10.sp, color = if (saved) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary)
+                            Text(if (saved) "Сохранён" else "Не добавлен", fontSize = 14.sp, color = if (saved) NovaSurface.tint() else MaterialTheme.colorScheme.secondary)
                         }
                         OutlinedTextField(
                             value = draft,
@@ -2496,8 +2293,8 @@ private fun SettingsPage(
                         validationMessages[provider]?.let { message ->
                             Text(
                                 message,
-                                fontSize = 10.sp,
-                                color = if (message.startsWith("Ключ действителен") || message.startsWith("Ключ проверен")) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary
+                                fontSize = 14.sp,
+                                color = if (message.startsWith("Ключ действителен") || message.startsWith("Ключ проверен")) NovaSurface.tint() else MaterialTheme.colorScheme.secondary
                             )
                         }
                     }
@@ -2538,9 +2335,9 @@ private fun SettingsPage(
                     }
                 }
                 5 -> item { Pane {
-                    Line(tr("Город","City"),p.locationName.ifBlank {tr("Выбрать","Choose")},Icons.Filled.MyLocation,{chooseCity=true})
+                    Line(tr("Город","City"),p.locationName.ifBlank {tr("Выбрать","Choose")},NovaIcons.MyLocation,{chooseCity=true})
                     if(p.locationName.isNotBlank()) TextButton({change(p.copy(locationName="",latitude=0.0,longitude=0.0))}) {Text(tr("Забыть место","Forget location"))}
-                    Line("Open-Meteo",tr("Источник прогноза","Weather source"),Icons.Filled.CloudQueue,{open("https://open-meteo.com/")})
+                    Line("Open-Meteo",tr("Источник прогноза","Weather source"),NovaIcons.CloudQueue,{open("https://open-meteo.com/")})
                     Choice(tr("Источники новостей","News sources"),p.newsSource,listOf("ALL" to tr("Все","All"))+Feed.entries.map{it.name to it.label}) {change(p.copy(newsSource=it))}
                     Choice(tr("Категория","Topic"),p.newsTopic,Topic.entries.map { it.name to if(p.language=="en") it.en else it.ru }) {change(p.copy(newsTopic=it))}
                     Choice(tr("Обновлять на главной","Refresh on home"),p.refreshMinutes.toString(),listOf(15,30,60,180).map{it.toString() to "$it "+tr("мин","min")}) {change(p.copy(refreshMinutes=it.toInt()))}
@@ -2577,8 +2374,8 @@ private fun SettingsCard(title:String, icon:ImageVector, panelAlpha:Float, conte
 private fun SliderLine(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, display: String) {
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(display, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            Text(label, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(display, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
@@ -2586,23 +2383,11 @@ private fun SliderLine(label: String, value: Float, range: ClosedFloatingPointRa
 
 @Composable
 private fun EmptyState(title: String, subtitle: String, panelAlpha: Float) {
-    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = panelAlpha), shape = RoundedCornerShape(18.dp)) {
+    Surface(color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
         }
-    }
-}
-
-@Composable
-private fun BrandMark(size: Dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(
-            Brush.linearGradient(listOf(Color(0xFF9D75FF), Color(0xFF4F2E88)))
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("✦", color = Color(0xFFF0E8FF), fontWeight = FontWeight.Black, fontSize = (size.value * 0.64f).sp)
     }
 }
 

@@ -45,4 +45,16 @@ internal object NovaIcons {
     val SportsEsports by lazy { outline("SportsEsports", "M8 5H16Q20 5 21 13L22 18Q21 22 16 16H8Q3 22 2 18L3 13Q4 5 8 5ZM6 10H10M8 8V12M15 11H15.2M18 9H18.2") }
     val Tune by lazy { outline("Tune", "M3 7H8M12 7H21M3 17H13M17 17H21M8 5H12V9H8ZM13 15H17V19H13Z") }
     val Info by lazy { outline("Info", "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12ZM12 11V17M12 7V7.2") }
+    val Palette by lazy { outline("Palette","M12 3a9 9 0 1 0 0 18h1q3 0 1.5-3T17 14h1Q22 14 21 10Q19 3 12 3ZM7 10v.6m5-4v.6m4.5 2v.6M7 15v.6") }
+    val CloudQueue by lazy { outline("CloudQueue","M7 18a5 5 0 0 1-.7-10A6 6 0 0 1 18 10a4 4 0 0 1 0 8Z") }
+    val MyLocation by lazy { outline("MyLocation","M19 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0ZM2 12h3m14 0h3M12 2v3m0 14v3M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z") }
+    val BlurOn by lazy { outline("BlurOn","M4 8h16M2 12h13m3 0h4M5 16h14") }
+    val Grain by lazy { outline("Grain","M5 8h.1M12 8h.1M19 8h.1M8 13h.1M15 13h.1M5 18h.1M12 18h.1M19 18h.1") }
+    val Umbrella by lazy { outline("Umbrella","M2 12a10 9 0 0 1 20 0Q17 10 12 12Q7 10 2 12ZM12 2v1m0 9v7q0 4 4 1") }
+    val AcUnit by lazy { outline("AcUnit","M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3") }
+    val WaterDrop by lazy { outline("WaterDrop","M12 2Q5 11 5 14a7 7 0 0 0 14 0Q19 11 12 2ZM8 14q0 3 3 4") }
+    val ArrowDown by lazy { outline("ArrowDown","M12 4v16m-7-7 7 7 7-7") }
+    val Rotate by lazy { outline("Rotate","M20 10a8 8 0 1 0-1 7M20 4v6h-6") }
+    val Play by lazy { outline("Play","M5 5h14q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V8q0-3 3-3ZM10 9l5 3-5 3Z") }
+    val Code by lazy { outline("Code","M7 6l-5 6 5 6m10-12 5 6-5 6M14 4l-4 16") }
 }

@@ -21,23 +21,22 @@ internal val LocalOptions = compositionLocalOf { NovaPreferences() }
 
 @Composable internal fun Pane(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalOptions.current
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(p.cornerRadius.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = p.panelAlpha.coerceIn(0.55f, 1f)),
-        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = .24f), MaterialTheme.colorScheme.onSurface.copy(alpha = .11f)))),
-        shadowElevation = 5.dp) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = content)
+    val shape=RoundedCornerShape(p.cornerRadius.dp)
+    Surface(Modifier.fillMaxWidth(), shape=shape,
+        color=NovaSurface.raised().copy(alpha=.72f+.28f*p.panelAlpha.coerceIn(0f,1f)),
+        border=androidx.compose.foundation.BorderStroke(1.dp,NovaSurface.label().copy(.075f))) {
+        Column(Modifier.padding(horizontal=16.dp,vertical=8.dp),content=content)
     }
 }
 
 @Composable internal fun Line(title: String, subtitle: String = "", icon: ImageVector? = null,
     onClick: () -> Unit, end: @Composable () -> Unit = { Icon(NovaIcons.ChevronRight,null) }) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().pressable(onClick=onClick).heightIn(min=56.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (icon != null) Icon(icon,null,tint = MaterialTheme.colorScheme.primary)
+        if (icon != null) Icon(icon,null,Modifier.size(22.dp),tint=NovaSurface.tint().copy(alpha=LocalOptions.current.iconAlpha.coerceAtLeast(.65f)))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .76f))
+            if (subtitle.isNotBlank()) Text(subtitle, fontSize=14.sp,lineHeight=19.sp,color=NovaSurface.muted())
         }
         end()
     }

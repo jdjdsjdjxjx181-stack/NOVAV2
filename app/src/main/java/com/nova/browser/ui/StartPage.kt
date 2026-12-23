@@ -4,6 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,37 +119,48 @@ internal fun StartPage(
     var query by remember { mutableStateOf("") }
     fun submit() { if (query.isNotBlank()) { keyboard?.hide(); search(query.trim()) } }
     val entry = remember { Animatable(if(p.animations) 0f else 1f) }
-    LaunchedEffect(Unit) { if(p.animations) entry.animateTo(1f,tween(350)) }
+    LaunchedEffect(Unit) { if(p.animations) entry.animateTo(1f,tween(250)) }
     val time = remember { DateTimeFormatter.ofPattern("dd.MM · HH:mm").withZone(ZoneId.systemDefault()) }
     val status = when {
         api -> "API · $provider"
         assistant.apiEnabled -> tr("Нужен ключ","Key required")
         else -> tr("Офлайн","Offline")
     }
-    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),
-        contentPadding=PaddingValues(bottom=20.dp)) {
+    val small = LocalConfiguration.current.screenHeightDp < 590 || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)>0
+    val friendly = when (java.time.LocalTime.now().hour) {
+        in 5..10 -> tr("Доброе утро","Good morning")
+        in 11..16 -> tr("Добрый день","Good afternoon")
+        in 17..22 -> tr("Добрый вечер","Good evening")
+        else -> tr("Привет","Hello")
+    }
+    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(16.dp),
+        contentPadding=PaddingValues(start=16.dp,end=16.dp,top=8.dp,bottom=20.dp)) {
         item("hello") {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clickable(onClick=chat),verticalAlignment=Alignment.CenterVertically) {
-                    AssistantStageCharacter(assistant,76.dp,false,false)
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Привет!","Hello!"),fontWeight=FontWeight.Bold,fontSize=24.sp)
-                        Text("${assistant.name} · $status",style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
-                }
-                IconButton(connection) { Icon(NovaIcons.Tune,tr("Настройки ИИ","AI connection")) }
+                Text("NOVA",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=20.sp,letterSpacing=3.sp)
+                GlassIcon(NovaIcons.SmartToy,tr("Чат с помощником","Assistant chat"),click=chat)
+                GlassIcon(NovaIcons.Tune,tr("Настройки ИИ","AI connection"),click=connection)
+            }
+            if (!small) Column(Modifier.fillMaxWidth().pressable(onClick=chat).padding(top=8.dp,bottom=6.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                AssistantStageCharacter(assistant,112.dp,false,false)
+                NovaHeading(friendly)
+                Text("${assistant.name}  ·  $status",color=NovaSurface.muted(),fontSize=14.sp,maxLines=2,
+                    textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
             }
         }
         item("search") {
-            TextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
-                shape=RoundedCornerShape(50),
-                placeholder={ Text(tr("Поиск или адрес сайта","Search or type a URL"),maxLines=1,overflow=TextOverflow.Ellipsis) },
-                leadingIcon={ IconButton(searchOptions) { Icon(NovaIcons.Sparkle,tr("Юки в поиске","Yuki in search")) } },
+            val shape=RoundedCornerShape(50)
+            TextField(query,{query=it},Modifier.fillMaxWidth().heightIn(min=58.dp)
+                .border(1.dp,if(query.isEmpty()) NovaSurface.label().copy(.10f) else NovaSurface.tint(),shape),
+                singleLine=true,shape=shape,
+                placeholder={ Text(tr("Поиск или адрес сайта","Search or type a URL"),fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis) },
+                leadingIcon={ IconButton(searchOptions) { Icon(NovaIcons.Sparkle,tr("Юки в поиске","Yuki in search"),tint=NovaSurface.tint()) } },
                 trailingIcon={ IconButton(::submit,enabled=query.isNotBlank()) { Icon(NovaIcons.ArrowForward,tr("Перейти","Go")) } },
                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit()}),
-                colors=TextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,
-                    focusedContainerColor=MaterialTheme.colorScheme.surface,focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent))
+                colors=TextFieldDefaults.colors(unfocusedContainerColor=NovaSurface.raised(),
+                    focusedContainerColor=NovaSurface.raised(),focusedIndicatorColor=Color.Transparent,
+                    unfocusedIndicatorColor=Color.Transparent))
         }
         if(p.showSites) item("sites") { QuickSites(history,open) }
         if(p.showWeather) item("weather") {
@@ -156,7 +173,7 @@ internal fun StartPage(
                 Column(Modifier.graphicsLayer { alpha=entry.value; translationY=(1-entry.value)*20.dp.toPx() }) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(tr("Новости дня","Top stories"),fontWeight=FontWeight.Bold,fontSize=20.sp)
+                            Text(tr("Новости дня","Top stories"),fontWeight=FontWeight.SemiBold,fontSize=20.sp)
                             Text(if(news.updated>0 && !news.error) tr("24 часа · обновлено ","24 hours · updated ")+time.format(Instant.ofEpochMilli(news.updated))
                                 else tr("Последние 24 часа","Last 24 hours"),style=MaterialTheme.typography.bodySmall)
                         }
@@ -177,7 +194,7 @@ internal fun StartPage(
                     Text("${row.source}  ·  ${row.category}  ·  ${time.format(Instant.ofEpochMilli(row.published))}",
                         color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium)
                     Text(row.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                    Text(row.summary,style=MaterialTheme.typography.bodyMedium,maxLines=if(all) 8 else 3,overflow=TextOverflow.Ellipsis)
+                    Text(row.summary,fontSize=15.sp,color=NovaSurface.muted(),lineHeight=22.sp,maxLines=if(all) 8 else 3,overflow=TextOverflow.Ellipsis)
                     HorizontalDivider(Modifier.padding(top=6.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
                 }
             }
@@ -206,19 +223,25 @@ internal fun StartPage(
             "Discord" to "https://discord.com/app","DuckDuckGo" to "https://duckduckgo.com"))
             .distinctBy { URI(it.second).host.removePrefix("www.") }
     }
-    Pane {
-        Line(tr("Быстрый доступ","Quick access"),onClick={more=!more}) {
-            Icon(if(more) NovaIcons.ExpandLess else NovaIcons.ExpandMore,tr("Сайты","Sites"))
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).pressable { more=!more },verticalAlignment=Alignment.CenterVertically) {
+            Text(tr("Частые сайты","Quick access"),Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Medium)
+            Icon(if(more) NovaIcons.ExpandLess else NovaIcons.ExpandMore,tr("Сайты","Sites"),tint=NovaSurface.muted())
         }
         val count = if(androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f) 3 else 4
         (if(more) sites else sites.take(count)).chunked(count).forEach { group ->
             Row(Modifier.fillMaxWidth()) {
                 group.forEach { (name,url) ->
-                    Column(Modifier.weight(1f).clickable { open(url) }.padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.14f)) {
-                            Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) { Text(name.take(1).uppercase(),fontWeight=FontWeight.Bold) }
+                    Column(Modifier.weight(1f).pressable { open(url) }.padding(vertical=2.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(54.dp).softPanel(18.dp),contentAlignment=Alignment.Center) {
+                            when(name) {
+                                "YouTube" -> Icon(NovaIcons.Play,null,Modifier.size(26.dp),tint=NovaSurface.label())
+                                "GitHub" -> Icon(NovaIcons.Code,null,Modifier.size(26.dp),tint=NovaSurface.label())
+                                else -> Text(name.take(1).uppercase(),fontWeight=FontWeight.SemiBold,fontSize=22.sp)
+                            }
                         }
-                        Text(name,style=MaterialTheme.typography.labelMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(name,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
                 repeat(count-group.size) { Spacer(Modifier.weight(1f)) }

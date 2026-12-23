@@ -1,7 +1,31 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.nova.browser.ui
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 
 import android.content.Context
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.graphics.luminance
+import com.nova.browser.briefing.Feed
+import com.nova.browser.briefing.Topic
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -17,7 +41,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
@@ -28,52 +53,37 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -87,10 +97,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,6 +111,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -105,6 +120,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -112,6 +128,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
@@ -120,23 +137,29 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.nova.browser.R
 import com.nova.browser.ai.AiClient
+import com.nova.browser.ai.OfflineAssistantReplies
 import com.nova.browser.browser.BrowserUtils
 import com.nova.browser.data.AssistantProfile
 import com.nova.browser.data.Bookmark
 import com.nova.browser.data.BrowserTab
 import com.nova.browser.data.ChatMessage
-import com.nova.browser.data.DefaultYuki
 import com.nova.browser.data.HistoryEntry
 import com.nova.browser.data.NovaPreferences
 import com.nova.browser.data.NovaStore
+import com.nova.browser.data.withValidatedApiConnection
 import com.nova.browser.security.SecretsStore
 import java.util.UUID
 
 private enum class NovaPage(val title: String) {
-    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки")
+    Browser("Браузер"), Yuki("Юки"), Library("Библиотека"), Assistants("Помощники"), Settings("Настройки"), Tetris("Тетрис"), CompanionRoom("Юки"), Cups("Кружки")
 }
 
 @Composable
@@ -148,19 +171,64 @@ fun NovaApp() {
 
     var preferences by remember { mutableStateOf(store.loadPreferences()) }
     var page by remember { mutableStateOf(NovaPage.Browser) }
-    var tabs by remember { mutableStateOf(listOf(BrowserTab())) }
+    var shelf by remember { mutableStateOf(false) }
+    val previews = remember { TabPreviews() }
+    val reviewing = page == NovaPage.Browser && shelf
+    var cupOrigin by remember { mutableStateOf(NovaPage.Library) }
+    var connectionAssistantId by remember { mutableStateOf<String?>(null) }
+    var tabs by remember { mutableStateOf(listOf(BrowserTab(url = if (preferences.startPage == "search") BrowserUtils.homeUrl(preferences.searchEngine) else "about:blank"))) }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     val webViews = remember { mutableStateMapOf<String, WebView>() }
+    // A reattached tab already has its page. Only explicit navigation may issue another load.
+    val pendingLoads = remember { mutableStateMapOf<String, String>() }
+    val progressByTab = remember { mutableStateMapOf<String, Int>() }
+    DisposableEffect(Unit) {
+        onDispose {
+            webViews.values.toList().forEach { view ->
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.stopLoading()
+                view.destroy()
+            }
+            webViews.clear()
+        }
+    }
     var history by remember { mutableStateOf(store.loadHistory()) }
     var bookmarks by remember { mutableStateOf(store.loadBookmarks()) }
-    var chat by remember { mutableStateOf(store.loadChat()) }
-    var assistants by remember { mutableStateOf(store.loadAssistants()) }
-    var sending by remember { mutableStateOf(false) }
-    var chatError by remember { mutableStateOf<String?>(null) }
+    var yukiProfile by remember { mutableStateOf(store.loadYukiProfile(preferences.provider, preferences.model) { !secrets.read(it, "yuki").isNullOrBlank() }) }
+    var assistants by remember { mutableStateOf(store.loadAssistants(preferences.provider, preferences.model) { false }) }
+    val assistantChats = remember {
+        mutableStateMapOf(preferences.assistantId to store.loadChat(preferences.assistantId))
+    }
+    val requests = remember { mutableMapOf<String, Job>() }
+    var sendingAssistantIds by remember { mutableStateOf(emptySet<String>()) }
+    var validatingApiAssistantIds by remember { mutableStateOf(emptySet<String>()) }
+    val chatErrors = remember { mutableStateMapOf<String, String>() }
+    val streamingAssistantTexts = remember { mutableStateMapOf<String, String>() }
+    val streamingAssistantComplete = remember { mutableStateMapOf<String, Boolean>() }
+    val streamedReplyTimestamps = remember { mutableStateMapOf<String, Long>() }
 
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
-    val allAssistants = listOf(DefaultYuki) + assistants
-    val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: DefaultYuki
+    val allAssistants = listOf(yukiProfile) + assistants
+    val activeAssistant = allAssistants.firstOrNull { it.id == preferences.assistantId } ?: yukiProfile
+    val activeProvider = activeAssistant.provider.ifBlank { preferences.provider }
+    val activeModel = activeAssistant.model.ifBlank { preferences.model }
+    val activeOfflineMode = !activeAssistant.apiEnabled
+    val activeApiKeyAvailable = secrets.has(activeProvider, activeAssistant.id)
+    val activeChat = assistantChats[activeAssistant.id].orEmpty()
+    val activeAssistantSending = activeAssistant.id in sendingAssistantIds
+    val activeChatError = chatErrors[activeAssistant.id]
+
+    val search = remember { YukiSearch(scope) }
+    val companionStore = remember { context.companionPrefs() }
+    var consent by remember { mutableStateOf(companionStore.getString("search_provider",null)) }
+    var showSearchOptions by remember { mutableStateOf(false) }
+    var connectingForSearch by remember { mutableStateOf(false) }
+    val searchProvider = yukiProfile.provider.ifBlank { preferences.provider }
+    val grant = SearchGrant(searchProvider,yukiProfile.model.ifBlank { preferences.model },consent,
+        yukiProfile.apiEnabled,secrets.has(searchProvider,"yuki"),preferences.saveHistory)
+    LaunchedEffect(grant,activeTabId,page,shelf) {
+        if (!grant.allowed || page!=NovaPage.Browser || shelf || search.note?.tab!=activeTabId) search.clear()
+    }
 
     fun updatePreferences(next: NovaPreferences) {
         preferences = next
@@ -171,7 +239,8 @@ fun NovaApp() {
         tabs = tabs.map { if (it.id == id) transform(it) else it }
     }
 
-    fun openNewTab(url: String = BrowserUtils.homeUrl(preferences.searchEngine)) {
+    fun openNewTab(url: String = "about:blank") {
+        shelf = false
         val tab = BrowserTab(url = url, title = "Новая вкладка")
         tabs = tabs + tab
         activeTabId = tab.id
@@ -179,16 +248,42 @@ fun NovaApp() {
     }
 
     fun navigate(url: String) {
+        search.clear()
+        shelf = false
+        previews.forget(activeTabId)
+        pendingLoads.remove(activeTabId)
+        if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
+            webViews[activeTabId]?.let { view ->
+                view.stopLoading()
+                view.loadUrl("about:blank")
+            }
+            updateTab(activeTabId) { it.copy(url = "about:blank", title = "Новая вкладка") }
+            page = NovaPage.Browser
+            return
+        }
         val resolved = BrowserUtils.resolveAddress(url, preferences.searchEngine)
+        pendingLoads[activeTabId] = resolved
         updateTab(activeTabId) { it.copy(url = resolved, title = "Загрузка…") }
         page = NovaPage.Browser
     }
 
+    // Only the two native submit actions call this. Links, history rows and WebView callbacks use navigate.
+    fun submitFromKeyboard(raw: String) {
+        navigate(raw)
+        search.submit(activeTabId,raw,grant) { query ->
+            val apiKey = secrets.read(grant.provider,"yuki").orEmpty()
+            searchHint(yukiProfile,grant,apiKey,query)
+        }
+    }
+
     fun closeTab(tabId: String) {
+        previews.forget(tabId)
+        pendingLoads.remove(tabId)
+        progressByTab.remove(tabId)
         webViews.remove(tabId)?.let { view ->
             runCatching {
                 view.stopLoading()
-                view.loadUrl("about:blank")
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
                 view.clearHistory()
                 view.removeAllViews()
                 view.destroy()
@@ -196,7 +291,7 @@ fun NovaApp() {
         }
         val remaining = tabs.filterNot { it.id == tabId }
         if (remaining.isEmpty()) {
-            val replacement = BrowserTab(url = BrowserUtils.homeUrl(preferences.searchEngine))
+            val replacement = BrowserTab(url = "about:blank")
             tabs = listOf(replacement)
             activeTabId = replacement.id
         } else {
@@ -213,212 +308,505 @@ fun NovaApp() {
         }
     }
 
+    fun ensureAssistantChat(assistantId: String) {
+        if (assistantId !in assistantChats) {
+            assistantChats[assistantId] = store.loadChat(assistantId)
+        }
+    }
+
     fun sendChatMessage(raw: String) {
         val message = raw.trim()
-        if (message.isEmpty() || sending) return
-        val userMessage = ChatMessage(role = "user", text = message)
-        val previous = chat
-        chat = chat + userMessage
-        store.saveChat(chat)
-        chatError = null
-        sending = true
-        scope.launch {
+        val targetAssistant = activeAssistant
+        val assistantId = targetAssistant.id
+        if (message.isEmpty() || assistantId in sendingAssistantIds) return
+
+        val provider = targetAssistant.provider.ifBlank { preferences.provider }
+        val model = targetAssistant.model.ifBlank { preferences.model }
+        val previous = assistantChats[assistantId] ?: store.loadChat(assistantId)
+        val localOnly = !targetAssistant.apiEnabled || (assistantId=="yuki" &&
+            (CompanionLines.isJoke(message) || message=="Расскажи что-нибудь"))
+        val userMessage = ChatMessage(role = "user", text = message, localArchive = localOnly)
+        val updatedMessages = previous + userMessage
+        assistantChats[assistantId] = updatedMessages
+        store.saveChat(assistantId, updatedMessages)
+        chatErrors.remove(assistantId)
+        streamingAssistantTexts.remove(assistantId)
+        streamingAssistantComplete.remove(assistantId)
+        streamedReplyTimestamps.remove(assistantId)
+        sendingAssistantIds = sendingAssistantIds + assistantId
+
+        requests[assistantId] = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val apiKey = secrets.read(preferences.provider)
-                if (apiKey.isNullOrBlank()) {
-                    throw IllegalStateException("Добавь API-ключ ${preferences.provider} в настройках NOVA.")
+                val reply = if (localOnly) {
+                    delay(kotlin.random.Random.nextLong(500,1501))
+                    CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
+                } else {
+                    val apiKey = secrets.read(provider, assistantId)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("API-режим включён, но ключ для $provider не найден. Добавь и проверь ключ в настройках или переключись в офлайн-режим.")
+                    val systemPrompt = "Ты — " + targetAssistant.name +
+                        ". Характер: " + targetAssistant.personality +
+                        "\nСтиль общения: " + targetAssistant.style +
+                        "\nВсегда соблюдай характер этого помощника, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
+                    val streamed = StringBuilder()
+                    var lastPublishedAt = 0L
+                    try {
+                        AiClient.replyStreaming(
+                            provider = provider,
+                            model = model,
+                            apiKey = apiKey,
+                            systemPrompt = systemPrompt,
+                            previousMessages = previous.filterNot { it.localArchive }.takeLast(16).map { it.role to it.text },
+                            userMessage = message
+                        ) { chunk ->
+                            coroutineContext.ensureActive()
+                            streamed.append(chunk)
+                            val now = System.currentTimeMillis()
+                            if (now - lastPublishedAt >= 40L) {
+                                val snapshot = streamed.toString()
+                                launch(Dispatchers.Main.immediate) { streamingAssistantTexts[assistantId] = snapshot }
+                                lastPublishedAt = now
+                            }
+                        }
+                        if (streamed.isNotEmpty()) {
+                            streamingAssistantTexts[assistantId] = streamed.toString()
+                        }
+                        streamed.toString()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (streamError: Exception) {
+                        coroutineContext.ensureActive()
+                        if (streamed.isNotEmpty()) {
+                            streamingAssistantTexts[assistantId] = streamed.toString()
+                            chatErrors[assistantId] = "Связь прервалась. Сохранена только часть ответа."
+                            streamed.toString()
+                        } else if (streamError is com.nova.browser.ai.StreamUnavailable) AiClient.reply(
+                            provider = provider,
+                            model = model,
+                            apiKey = apiKey,
+                            systemPrompt = systemPrompt,
+                            previousMessages = previous.filterNot { it.localArchive }.takeLast(16).map { it.role to it.text },
+                            userMessage = message
+                        ) else throw streamError
+                    }
                 }
-                val systemPrompt = "Ты — ${activeAssistant.name}. Характер: ${activeAssistant.personality}\nСтиль общения: ${activeAssistant.style}\nВсегда учитывай этот характер, но отвечай безопасно, точно и по делу. Не выдумывай факты. Пользователь общается на русском языке."
-                val reply = AiClient.reply(
-                    provider = preferences.provider,
-                    model = preferences.model,
-                    apiKey = apiKey,
-                    systemPrompt = systemPrompt,
-                    previousMessages = previous.takeLast(16).map { it.role to it.text },
-                    userMessage = message
-                )
-                chat = chat + ChatMessage(role = "assistant", text = reply)
-                store.saveChat(chat)
+                coroutineContext.ensureActive()
+                if (reply.isBlank()) throw IllegalStateException("ИИ вернул пустой ответ.")
+                val createdAt = System.currentTimeMillis()
+                if (streamingAssistantTexts[assistantId].orEmpty().isNotBlank()) {
+                    streamedReplyTimestamps[assistantId] = createdAt
+                    streamingAssistantComplete[assistantId] = true
+                }
+                val completedMessages = (assistantChats[assistantId] ?: updatedMessages) +
+                    ChatMessage(role = "assistant", text = reply, createdAt = createdAt, localArchive = localOnly)
+                assistantChats[assistantId] = completedMessages
+                store.saveChat(assistantId, completedMessages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                chatError = error.message ?: "Не удалось получить ответ от ИИ. Проверь подключение и настройки."
+                val reason = error.message ?: "Не удалось получить ответ от ИИ."
+                if (assistantId=="yuki" && streamingAssistantTexts[assistantId].isNullOrBlank()) {
+                    val local = CompanionLines.reply(targetAssistant,message,previous.lastOrNull { it.role=="assistant" }?.text)
+                    val result = previous + userMessage.copy(localArchive=true) + ChatMessage("assistant",local,localArchive=true)
+                    assistantChats[assistantId] = result
+                    store.saveChat(assistantId,result)
+                    chatErrors[assistantId] = "Локальный ответ · $reason"
+                } else chatErrors[assistantId] = reason
             } finally {
-                sending = false
+                if (streamingAssistantTexts[assistantId].isNullOrBlank()) {
+                    streamingAssistantTexts.remove(assistantId)
+                    streamingAssistantComplete.remove(assistantId)
+                }
+                sendingAssistantIds = sendingAssistantIds - assistantId
+                requests.remove(assistantId)
             }
         }
+        requests.getValue(assistantId).start()
+    }
+    fun saveAssistantProfile(updated: AssistantProfile) {
+        if (updated.id == "yuki") {
+            yukiProfile = updated
+            store.saveYukiProfile(updated)
+        } else {
+            assistants = assistants.filterNot { it.id == updated.id } + updated
+            store.saveAssistants(assistants)
+        }
+    }
+
+    fun setAssistantApiMode(assistantId: String, enabled: Boolean) {
+        val profile = (listOf(yukiProfile) + assistants).firstOrNull { it.id == assistantId } ?: return
+        if (!enabled) {
+            saveAssistantProfile(profile.copy(apiEnabled = false))
+            chatErrors.remove(assistantId)
+            return
+        }
+        val provider = profile.provider.ifBlank { preferences.provider }
+        val apiKey = secrets.read(provider, assistantId)?.takeIf { it.isNotBlank() }
+        if (apiKey == null) {
+            chatErrors[assistantId] = "Не удалось включить API: ключ для $provider отсутствует. Добавь и проверь его в настройках NOVA."
+            return
+        }
+        if (assistantId in validatingApiAssistantIds) return
+        validatingApiAssistantIds = validatingApiAssistantIds + assistantId
+        chatErrors.remove(assistantId)
+        scope.launch {
+            try {
+                val availableModels = AiClient.listModels(provider, apiKey)
+                if (availableModels.isEmpty()) throw IllegalStateException("Провайдер не вернул список доступных моделей.")
+                val currentProfile = (listOf(yukiProfile) + assistants).firstOrNull { it.id == assistantId }
+                    ?: throw IllegalStateException("Помощник больше не существует.")
+                val currentProvider = currentProfile.provider.ifBlank { preferences.provider }
+                if (!currentProvider.equals(provider, ignoreCase = true)) {
+                    throw IllegalStateException("Провайдер помощника изменился во время проверки. Повтори включение API.")
+                }
+                check(secrets.read(provider, assistantId) == apiKey) { "Ключ изменился. Повтори проверку." }
+                saveAssistantProfile(currentProfile.withValidatedApiConnection(provider, availableModels))
+                chatErrors.remove(assistantId)
+            } catch (error: Exception) {
+                chatErrors[assistantId] = "Не удалось включить API: " + (error.message ?: "проверь ключ и подключение.")
+            } finally {
+                validatingApiAssistantIds = validatingApiAssistantIds - assistantId
+            }
+        }
+    }
+
+    fun addLocalPhrase(assistant: AssistantProfile) {
+        val message = ChatMessage(role = "assistant", text = OfflineAssistantReplies.quickPhrase(assistant),localArchive=true)
+        val updated = (assistantChats[assistant.id] ?: store.loadChat(assistant.id)) + message
+        assistantChats[assistant.id] = updated
+        store.saveChat(assistant.id, updated)
     }
 
     BackHandler(enabled = true) {
         when (page) {
             NovaPage.Browser -> {
+                search.clear()
                 val view = webViews[activeTabId]
-                if (view?.canGoBack() == true) view.goBack() else page = NovaPage.Yuki
+                if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else if (activeTab.url != "about:blank" && preferences.backHome) navigate("about:blank")
+                else (context as? android.app.Activity)?.moveTaskToBack(true)
             }
+            NovaPage.Cups -> page = cupOrigin
             else -> page = NovaPage.Browser
         }
     }
 
-    val accent = colorFromHex(preferences.accentHex)
-    val colors = if (preferences.theme == "light") {
-        lightColorScheme(
-            primary = accent,
-            onPrimary = Color.White,
-            secondary = Color(0xFF7752B9),
-            background = Color(0xFFF6F1FF),
-            surface = Color(0xFFFFFBFF),
-            onSurface = Color(0xFF211A2B)
-        )
-    } else {
-        darkColorScheme(
-            primary = accent,
-            onPrimary = Color(0xFF1D1233),
-            secondary = Color(0xFFC7B4FF),
-            background = Color(0xFF0B0712),
-            surface = Color(0xFF171020),
-            onSurface = Color(0xFFF1EAFB)
-        )
+    val pageEntryProgress = remember { Animatable(1f) }
+    LaunchedEffect(page, preferences.animations) {
+        if (!preferences.animations || !android.animation.ValueAnimator.areAnimatorsEnabled()) { pageEntryProgress.snapTo(1f); return@LaunchedEffect }
+        pageEntryProgress.snapTo(0.94f)
+        pageEntryProgress.animateTo(1f, animationSpec = tween(durationMillis = 220))
     }
-
-    MaterialTheme(colorScheme = colors) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                NovaNavigationBar(current = page, onSelect = { page = it })
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF090611), Color(0xFF160D27), Color(0xFF090611))
-                        )
-                    )
-                    .padding(innerPadding)
-            ) {
-                WallpaperLayer(preferences.wallpaperUri)
-                Box(Modifier.fillMaxSize().padding(horizontal = 12.dp).scale(preferences.uiScale)) {
-                    when (page) {
-                        NovaPage.Browser -> BrowserPage(
-                            tab = activeTab,
-                            tabs = tabs,
-                            searchEngine = preferences.searchEngine,
-                            panelAlpha = preferences.panelAlpha,
-                            cornerRadius = preferences.cornerRadius,
-                            onAddressSubmit = ::navigate,
-                            onNewTab = { openNewTab() },
-                            onSelectTab = { activeTabId = it },
-                            onCloseTab = ::closeTab,
-                            onBookmark = ::addCurrentBookmark,
-                            onQuickLink = ::navigate,
-                            onUrlChanged = { url -> updateTab(activeTab.id) { it.copy(url = url) } },
-                            onPageFinished = { url, title ->
-                                updateTab(activeTab.id) { it.copy(url = url, title = title.ifBlank { url }) }
-                                store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
-                                history = store.loadHistory()
-                            },
-                            webViews = webViews,
-                            onBack = {
-                                val view = webViews[activeTabId]
-                                if (view?.canGoBack() == true) view.goBack() else navigate(BrowserUtils.homeUrl(preferences.searchEngine))
-                            },
-                            onHome = { navigate(BrowserUtils.homeUrl(preferences.searchEngine)) },
-                            onReload = { webViews[activeTabId]?.reload() }
-                        )
-                        NovaPage.Yuki -> YukiPage(
-                            assistant = activeAssistant,
-                            messages = chat,
-                            provider = preferences.provider,
-                            sending = sending,
-                            error = chatError,
-                            onSend = ::sendChatMessage,
-                            onClear = {
-                                chat = emptyList()
-                                store.clearChat()
-                                chatError = null
-                            },
-                            onOpenSettings = { page = NovaPage.Settings }
-                        )
-                        NovaPage.Library -> LibraryPage(
-                            history = history,
-                            bookmarks = bookmarks,
-                            panelAlpha = preferences.panelAlpha,
-                            onOpen = ::navigate,
-                            onRemoveBookmark = { url ->
-                                store.removeBookmark(url)
-                                bookmarks = store.loadBookmarks()
-                            },
-                            onClearHistory = {
-                                store.clearHistory()
-                                history = emptyList()
+    val accent = colorFromHex(preferences.accentHex)
+    val light = preferences.theme=="light" || (preferences.theme=="auto" && !androidx.compose.foundation.isSystemInDarkTheme())
+    val colors = remember(light,accent) { novaScheme(light,accent) }
+    val host = remember(context) {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+    }
+    LaunchedEffect(host,light) {
+        val window=host?.window ?: return@LaunchedEffect
+        val insets=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+        insets.isAppearanceLightStatusBars=light
+        insets.isAppearanceLightNavigationBars=light
+    }
+    val pageState = rememberSaveableStateHolder()
+    val density = LocalDensity.current
+    val editing = WindowInsets.ime.getBottom(density) > 0
+    val edgeToEdge = page == NovaPage.CompanionRoom || page == NovaPage.Browser
+    val hasWallpaper = preferences.wallpaperUri!=null && (!edgeToEdge || (page==NovaPage.Browser && !reviewing && activeTab.url=="about:blank"))
+    CompositionLocalProvider(LocalOptions provides preferences.copy(animations = preferences.animations && android.animation.ValueAnimator.areAnimatorsEnabled()),
+        LocalDensity provides Density(density.density * preferences.uiScale, density.fontScale)) {
+    MaterialTheme(colorScheme = colors, shapes = androidx.compose.material3.Shapes(
+        small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp))) {
+        NovaGreeting {
+            Scaffold(
+                containerColor = NovaSurface.base(),
+                contentWindowInsets = WindowInsets.safeDrawing,
+                bottomBar = {
+                    if (!editing && !edgeToEdge) {
+                        Box(Modifier.background(NovaSurface.base()).windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                            BrowseDock(tabs.size,BrowserActions(
+                                back={ shelf=false; page=NovaPage.Browser },home={ navigate("about:blank") },
+                                add={ openNewTab() },tabs={ page=NovaPage.Browser; shelf=true },
+                                room={ page=NovaPage.CompanionRoom },chat={ page=NovaPage.Yuki },
+                                bookmark=::addCurrentBookmark,library={ page=NovaPage.Library },
+                                settings={ page=NovaPage.Settings },searchHelp={showSearchOptions=true}
+                            ),internalPage=true,canBookmark=activeTab.url!="about:blank")
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding).consumeWindowInsets(innerPadding)
+                ) {
+                    if (page == NovaPage.CompanionRoom) Terrace()
+                    if (hasWallpaper) {
+                        WallpaperLayer(preferences.wallpaperUri, blurRadius=14.dp)
+                        Box(Modifier.fillMaxSize().background(NovaSurface.base().copy(alpha=.80f)))
+                    }
+                    Box(
+                        Modifier.fillMaxSize().padding(horizontal = if(edgeToEdge) 0.dp else 16.dp)
+                            .graphicsLayer {
+                                alpha = pageEntryProgress.value
+                                translationY = (1f - pageEntryProgress.value) * 18.dp.toPx()
                             }
-                        )
-                        NovaPage.Assistants -> AssistantsPage(
-                            assistants = allAssistants,
-                            selectedId = activeAssistant.id,
-                            panelAlpha = preferences.panelAlpha,
-                            onSelect = { id ->
-                                updatePreferences(preferences.copy(assistantId = id))
-                                page = NovaPage.Yuki
-                            },
-                            onSave = { updated ->
-                                val next = if (updated.isBuiltIn) assistants else {
-                                    (assistants.filterNot { it.id == updated.id } + updated)
-                                }
-                                assistants = next
-                                store.saveAssistants(next)
-                            },
-                            onDelete = { id ->
-                                assistants = assistants.filterNot { it.id == id }
-                                store.saveAssistants(assistants)
-                                if (preferences.assistantId == id) updatePreferences(preferences.copy(assistantId = "yuki"))
-                            }
-                        )
-                        NovaPage.Settings -> {
-                            val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                                if (uri != null) {
-                                    runCatching {
-                                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            .imePadding()
+                    ) {
+                        when (page) {
+                            NovaPage.Browser -> if (reviewing) {
+                                TabShelf(tabs, activeTabId, previews::get,
+                                    select = { activeTabId = it; shelf = false },
+                                    close = ::closeTab, newTab = { openNewTab() }, dismiss = { shelf = false },
+                                    room = { page=NovaPage.CompanionRoom })
+                            } else BrowserPage(
+                                tab = activeTab,
+                                tabs = tabs,
+                                searchEngine = preferences.searchEngine,
+                                homeAssistant = activeAssistant,
+                                recent = if (preferences.saveHistory) history else emptyList(),
+                                update = ::updatePreferences,
+                                loadProgress = progressByTab[activeTab.id] ?: 0,
+                                reportProgress = { id, value -> if (id in webViews) progressByTab[id] = value },
+                                providerName = activeProvider,
+                                apiConnected = activeAssistant.apiEnabled && activeApiKeyAvailable,
+                                onAddressSubmit = ::submitFromKeyboard,
+                                searchNote = search.note?.takeIf { grant.allowed && it.tab == activeTabId },
+                                dismissHint = search::clear,
+                                assisted = grant.allowed,
+                                onSearchOptions = { showSearchOptions = true },
+                                onRoom = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.CompanionRoom },
+                                onSettings = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Settings },
+                                onNewTab = {
+                                    if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
+                                    openNewTab()
+                                },
+                                onShowTabs = {
+                                    if (activeTab.url != "about:blank") previews.capture(activeTabId, webViews[activeTabId])
+                                    shelf = true
+                                },
+                                onBookmark = {
+                                    addCurrentBookmark()
+                                    android.widget.Toast.makeText(context,
+                                        if (preferences.language=="en") "Bookmark added" else "Закладка добавлена",
+                                        android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                onQuickLink = ::navigate,
+                                onOpenTetris = { page = NovaPage.Tetris },
+                                onOpenCups = { cupOrigin=NovaPage.Browser; page=NovaPage.Cups },
+                                onOpenAssistant = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Yuki },
+                                onOpenLibrary = { previews.capture(activeTabId, webViews[activeTabId]); page = NovaPage.Library },
+                                onOpenConnection = { connectionAssistantId = activeAssistant.id },
+                                onFollowLink = { id -> if (id==activeTabId) search.clear() },
+                                onUrlChanged = { tabId, url ->
+                                    previews.forget(tabId)
+                                    updateTab(tabId) { it.copy(url = url) }
+                                },
+                                onPageFinished = { tabId, url, title ->
+                                    updateTab(tabId) { it.copy(url = url, title = title.ifBlank { url }) }
+                                    if (store.loadPreferences().saveHistory && tabs.any { it.id == tabId }) {
+                                        store.addHistory(HistoryEntry(url = url, title = title.ifBlank { url }))
+                                        history = store.loadHistory()
                                     }
-                                    updatePreferences(preferences.copy(wallpaperUri = uri.toString()))
-                                }
+                                },
+                                webViews = webViews,
+                                pendingLoads = pendingLoads,
+                                onBack = {
+                                    search.clear()
+                                    val view = webViews[activeTabId]
+                                    if (activeTab.url != "about:blank" && view?.canGoBack() == true) view.goBack() else navigate("about:blank")
+                                },
+                                onHome = { navigate("about:blank") },
+                                onReload = { webViews[activeTabId]?.reload() }
+                            )
+                            NovaPage.CompanionRoom -> CompanionPage(
+                                quit={page=NovaPage.Browser; shelf=false},mouthEnabled=yukiProfile.mouthAnimationEnabled,
+                                searchOptions={showSearchOptions=true},chat={
+                                ensureAssistantChat("yuki")
+                                updatePreferences(preferences.copy(assistantId="yuki"))
+                                page=NovaPage.Yuki
+                            }, game={cupOrigin=NovaPage.CompanionRoom; page=NovaPage.Cups})
+                            NovaPage.Cups -> CupsPage()
+                            NovaPage.Yuki -> pageState.SaveableStateProvider("assistant-chat-"+activeAssistant.id) {
+                                YukiPage(
+                                assistant = activeAssistant,
+                                panelAlpha = preferences.panelAlpha,
+                                messages = activeChat,
+                                streamingText = streamingAssistantTexts[activeAssistant.id].orEmpty(),
+                                streamingComplete = streamingAssistantComplete[activeAssistant.id] == true,
+                                streamedReplyTimestamp = streamedReplyTimestamps[activeAssistant.id],
+                                onStreamingDisplayed = {
+                                    streamingAssistantTexts.remove(activeAssistant.id)
+                                    streamingAssistantComplete.remove(activeAssistant.id)
+                                },
+                                provider = activeProvider,
+                                model = activeModel,
+                                offlineMode = activeOfflineMode,
+                                apiEnabled = activeAssistant.apiEnabled,
+                                apiKeyAvailable = activeApiKeyAvailable,
+                                validatingApi = activeAssistant.id in validatingApiAssistantIds,
+                                onToggleApiMode = { enabled -> setAssistantApiMode(activeAssistant.id, enabled) },
+                                onReplyTextColorChange = { hex -> saveAssistantProfile(activeAssistant.copy(replyTextHex = hex)) },
+                                onLocalPhrase = { addLocalPhrase(activeAssistant) },
+                                agents = { page = NovaPage.Assistants },
+                                sending = activeAssistantSending,
+                                error = activeChatError,
+                                onSend = ::sendChatMessage,
+                                onClear = {
+                                    if (!activeAssistantSending) {
+                                        assistantChats[activeAssistant.id] = emptyList()
+                                        streamingAssistantTexts.remove(activeAssistant.id)
+                                        streamingAssistantComplete.remove(activeAssistant.id)
+                                        streamedReplyTimestamps.remove(activeAssistant.id)
+                                        store.clearChat(activeAssistant.id)
+                                        chatErrors.remove(activeAssistant.id)
+                                    }
+                                },
+                                onOpenSettings = { connectionAssistantId = activeAssistant.id }
+                                )
                             }
-                            SettingsPage(
-                                preferences = preferences,
-                                secrets = secrets,
-                                onPreferencesChange = ::updatePreferences,
-                                onPickWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
-                                onReset = {
-                                    store.resetPreferences()
-                                    preferences = NovaPreferences()
+                            NovaPage.Library -> LibraryPage(
+                                history = history,
+                                games = { page = NovaPage.Tetris },
+                                cups = { cupOrigin=NovaPage.Library; page = NovaPage.Cups },
+                                bookmarks = bookmarks,
+                                panelAlpha = preferences.panelAlpha,
+                                onOpen = ::navigate,
+                                onRemoveBookmark = { url ->
+                                    store.removeBookmark(url)
+                                    bookmarks = store.loadBookmarks()
+                                },
+                                onClearHistory = {
+                                    store.clearHistory()
+                                    history = emptyList()
                                 }
                             )
+                            NovaPage.Assistants -> AssistantsPage(
+                                assistants = allAssistants,
+                                selectedId = activeAssistant.id,
+                                panelAlpha = preferences.panelAlpha,
+                                defaultProvider = preferences.provider,
+                                defaultModel = preferences.model,
+                                onConfigureConnection = { profile -> connectionAssistantId = profile.id },
+                                onSelect = { id ->
+                                    ensureAssistantChat(id)
+                                    chatErrors.remove(id)
+                                    updatePreferences(preferences.copy(assistantId = id))
+                                    page = NovaPage.Yuki
+                                },
+                                onSave = ::saveAssistantProfile,
+                                onDelete = { id ->
+                                    requests.remove(id)?.cancel()
+                                    streamingAssistantTexts.remove(id)
+                                    streamingAssistantComplete.remove(id)
+                                    streamedReplyTimestamps.remove(id)
+                                    assistants = assistants.filterNot { it.id == id }
+                                    store.saveAssistants(assistants)
+                                    secrets.deleteAssistant(id)
+                                    pageState.removeState("assistant-chat-"+id)
+                                    assistantChats.remove(id)
+                                    store.clearChat(id)
+                                    chatErrors.remove(id)
+                                    if (preferences.assistantId == id) {
+                                        ensureAssistantChat("yuki")
+                                        updatePreferences(preferences.copy(assistantId = "yuki"))
+                                        page = NovaPage.Yuki
+                                    }
+                                }
+                            )
+                            NovaPage.Tetris -> TetrisPage(
+                                panelAlpha = preferences.panelAlpha,
+                                onBack = { page = NovaPage.Browser }
+                            )
+                            NovaPage.Settings -> {
+                                val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+                                    if (uri != null) {
+                                        runCatching {
+                                            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        updatePreferences(preferences.copy(wallpaperUri = uri.toString()))
+                                    }
+                                }
+                                SettingsPage(
+                                    importBackup = { backup, replace ->
+                                        if ("yuki" in sendingAssistantIds) false else {
+                                            val merged = backup.merge(assistantChats["yuki"] ?: store.loadChat("yuki"))
+                                            store.saveChat("yuki",merged)
+                                            assistantChats["yuki"] = merged
+                                            val cp = context.companionPrefs()
+                                            val edit = cp.edit()
+                                            for ((key,value) in mapOf("pets" to backup.pets, "points" to backup.score.points,
+                                                "streak" to backup.score.streak,"best" to backup.score.best))
+                                                edit.putInt(key,maxOf(cp.getInt(key,0),value))
+                                            if (replace) {
+                                                edit.putString("name",backup.name).putBoolean("sound",backup.sound)
+                                                    .putBoolean("vibrate",backup.vibrate).putInt("level",backup.level)
+                                                updatePreferences(preferences.copy(theme=backup.theme))
+                                            }
+                                            edit.apply()
+                                            true
+                                        }
+                                    },
+                                    preferences = preferences,
+                                    secrets = secrets,
+                                    yuki = yukiProfile,
+                                    saveYuki = ::saveAssistantProfile,
+                                    searchOptions = { showSearchOptions = true },
+                                    openAgents = { page = NovaPage.Assistants },
+                                    connect = { connectionAssistantId = it },
+                                    library = { page = NovaPage.Library },
+                                    open = ::navigate,
+                                    tabs = tabs,
+                                    closeTab = ::closeTab,
+                                    selectTab = { activeTabId = it; page = NovaPage.Browser },
+                                    onPreferencesChange = ::updatePreferences,
+                                    onPickWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
+                                    onReset = {
+                                        store.resetPreferences()
+                                        preferences = NovaPreferences()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NovaNavigationBar(current: NovaPage, onSelect: (NovaPage) -> Unit) {
-    NavigationBar(containerColor = Color(0xFF100B19).copy(alpha = 0.96f), tonalElevation = 0.dp) {
-        val items = listOf(
-            Triple(NovaPage.Browser, "Браузер", Icons.Filled.Language),
-            Triple(NovaPage.Yuki, "Юки", Icons.Filled.SmartToy),
-            Triple(NovaPage.Library, "Библиотека", Icons.Filled.Bookmark),
-            Triple(NovaPage.Assistants, "Помощники", Icons.Filled.Favorite),
-            Triple(NovaPage.Settings, "Настройки", Icons.Filled.Settings)
-        )
-        items.forEach { (target, label, icon) ->
-            NavigationBarItem(
-                selected = current == target,
-                onClick = { onSelect(target) },
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label, fontSize = 10.sp, maxLines = 1) }
-            )
+        if (showSearchOptions) SearchConsent(grant,allow={ enabled ->
+            search.clear()
+            consent=if(enabled) grant.provider else null
+            companionStore.edit().putString("search_provider",consent).apply()
+            showSearchOptions=false
+        }, connect={showSearchOptions=false; connectingForSearch=true; connectionAssistantId="yuki"},dismiss={showSearchOptions=false})
+        connectionAssistantId?.let { connectionId ->
+            val connectionProfile = allAssistants.firstOrNull { it.id == connectionId }
+            if (connectionProfile != null) {
+                AssistantConnectionDialog(
+                    profile = connectionProfile,
+                    defaultProvider = preferences.provider,
+                    defaultModel = preferences.model,
+                    secrets = secrets,
+                    onDismiss = { connectingForSearch=false; connectionAssistantId = null },
+                    onOpenKeys = {
+                        connectingForSearch=false
+                        connectionAssistantId = null
+                        page = NovaPage.Settings
+                    },
+                    onSave = { updated ->
+                        saveAssistantProfile(updated)
+                        if (updated.apiEnabled) chatErrors.remove(updated.id)
+                        if (connectingForSearch && updated.id=="yuki" && updated.apiEnabled) showSearchOptions=true
+                        connectingForSearch=false
+                        connectionAssistantId = null
+                    }
+                )
+            } else {
+                connectionAssistantId = null
+            }
         }
+    }
     }
 }
 
@@ -427,162 +815,107 @@ private fun BrowserPage(
     tab: BrowserTab,
     tabs: List<BrowserTab>,
     searchEngine: String,
-    panelAlpha: Float,
-    cornerRadius: Float,
+    homeAssistant: AssistantProfile,
+    recent: List<HistoryEntry>,
+    update: (NovaPreferences) -> Unit,
+    loadProgress: Int,
+    reportProgress: (String, Int) -> Unit,
+    providerName: String,
+    apiConnected: Boolean,
+    searchNote: SearchNote?,
+    dismissHint: () -> Unit,
+    assisted: Boolean,
+    onRoom: () -> Unit,
+    onSettings: () -> Unit,
+    onSearchOptions: () -> Unit,
     onAddressSubmit: (String) -> Unit,
     onNewTab: () -> Unit,
-    onSelectTab: (String) -> Unit,
-    onCloseTab: (String) -> Unit,
+    onShowTabs: () -> Unit,
     onBookmark: () -> Unit,
     onQuickLink: (String) -> Unit,
-    onUrlChanged: (String) -> Unit,
-    onPageFinished: (String, String) -> Unit,
+    onOpenTetris: () -> Unit,
+    onOpenCups: () -> Unit,
+    onOpenAssistant: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenConnection: () -> Unit,
+    onFollowLink: (String) -> Unit,
+    onUrlChanged: (String, String) -> Unit,
+    onPageFinished: (String, String, String) -> Unit,
     webViews: MutableMap<String, WebView>,
+    pendingLoads: MutableMap<String, String>,
     onBack: () -> Unit,
     onHome: () -> Unit,
     onReload: () -> Unit
 ) {
-    var address by remember(tab.id) { mutableStateOf(tab.url) }
-    var tabMenu by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(tab.url) { address = tab.url }
-
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrandMark(size = 34.dp)
-            Column(Modifier.weight(1f)) {
-                Text("NOVA", fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                Text("Твой браузер. Твои правила.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-            }
-            Box {
-                IconButton(onClick = { tabMenu = true }) {
-                    Icon(Icons.Filled.Tab, contentDescription = "Вкладки: ${tabs.size}")
-                }
-                DropdownMenu(expanded = tabMenu, onDismissRequest = { tabMenu = false }) {
-                    tabs.forEach { item ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(item.title.ifBlank { "Новая вкладка" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.url, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-                                }
-                            },
-                            onClick = { onSelectTab(item.id); tabMenu = false },
-                            trailingIcon = {
-                                IconButton(onClick = { onCloseTab(item.id); tabMenu = false }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Закрыть вкладку", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        )
-                    }
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                    DropdownMenuItem(text = { Text("+ Новая вкладка") }, onClick = { onNewTab(); tabMenu = false })
-                }
-            }
-            IconButton(onClick = onNewTab) { Icon(Icons.Filled.Add, contentDescription = "Новая вкладка") }
-        }
-
-        Surface(
-            color = Color(0xFF211631).copy(alpha = panelAlpha),
-            shape = RoundedCornerShape(cornerRadius.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.35f))
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Language, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text("Поиск или адрес сайта", fontSize = 13.sp) },
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        keyboard?.hide()
-                        onAddressSubmit(address)
-                    }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    )
-                )
-                IconButton(onClick = {
-                    keyboard?.hide()
-                    onAddressSubmit(address)
-                }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Перейти", tint = MaterialTheme.colorScheme.primary) }
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ToolButton("Назад", Icons.Filled.ArrowBack, onBack)
-            ToolButton("Домой", Icons.Filled.Home, onHome)
-            ToolButton("Обновить", Icons.Filled.Refresh, onReload)
-            ToolButton("Закладка", Icons.Filled.Bookmark, onBookmark)
-            Spacer(Modifier.weight(1f))
-            Text("${tabs.size} вклад.", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-        }
-
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "Google" to "https://www.google.com",
-                "DuckDuckGo" to "https://duckduckgo.com",
-                "Bing" to "https://www.bing.com",
-                "YouTube" to "https://www.youtube.com",
-                "Wikipedia" to "https://www.wikipedia.org"
-            ).forEach { (label, url) ->
-                FilterChip(
-                    selected = false,
-                    onClick = { onQuickLink(url) },
-                    label = { Text(label, fontSize = 11.sp) }
-                )
-            }
-        }
-
+    val latestVisit by rememberUpdatedState(onPageFinished)
+    val pageOpen = tab.url != "about:blank"
+    val ime = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (pageOpen) 0.dp else 8.dp)) {
         Surface(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            color = Color(0xFF100C18).copy(alpha = 0.94f),
-            shape = RoundedCornerShape((cornerRadius + 2).dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF7255A9).copy(alpha = 0.22f))
+            color = Color.Transparent,
+            shape = androidx.compose.ui.graphics.RectangleShape
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { viewContext ->
-                    webViews[tab.id] ?: createWebView(
-                        context = viewContext,
-                        onUrlChanged = onUrlChanged,
-                        onVisitedPage = onPageFinished
-                    ).also { created ->
-                        webViews[tab.id] = created
-                        if (tab.url.isNotBlank()) created.loadUrl(tab.url)
-                    }
-                },
-                update = { webView ->
-                    if (tab.url.isNotBlank() && webView.url != tab.url && tab.url != "about:blank") {
-                        webView.loadUrl(tab.url)
-                    }
+            Box(Modifier.fillMaxSize()) {
+            if (tab.url == "about:blank") {
+                StartPage(homeAssistant,recent,apiConnected,providerName,update,onQuickLink,
+                    onOpenAssistant,onOpenCups,onOpenTetris,onOpenConnection,onAddressSubmit,onSearchOptions)
+            } else {
+                key(tab.id) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { viewContext ->
+                            webViews[tab.id]?.also { existing ->
+                                (existing.parent as? android.view.ViewGroup)?.removeView(existing)
+                            } ?: createWebView(
+                                context = viewContext,
+                                onFollowLink = { onFollowLink(tab.id) },
+                                onUrlChanged = { url -> onUrlChanged(tab.id, url) },
+                                onVisitedPage = { url, title -> latestVisit(tab.id, url, title) },
+                                onProgressChanged = { progress -> reportProgress(tab.id, progress) }
+                            ).also { created ->
+                                webViews[tab.id] = created
+                                created.loadUrl(pendingLoads.remove(tab.id) ?: tab.url)
+                            }
+                        },
+                        update = { webView ->
+                            pendingLoads[tab.id]?.let { target ->
+                                pendingLoads.remove(tab.id)
+                                webView.loadUrl(target)
+                            }
+                        }
+                    )
                 }
-            )
+            }
+            if (tab.url != "about:blank" && loadProgress in 1..99) {
+                LinearProgressIndicator(
+                    progress = loadProgress / 100f,
+                    modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.TopCenter),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                )
+            }
+            }
         }
+        if (pageOpen) {
+            if (searchNote != null && !ime) SearchReaction(searchNote,dismissHint)
+            key(tab.id) {
+                BrowserAddress(tab.url,recent,assisted,onAddressSubmit,onQuickLink,onReload,onSearchOptions)
+            }
+        }
+        if (!ime) BrowseDock(tabs.size,BrowserActions(onBack,onHome,onNewTab,onShowTabs,onRoom,
+            onOpenAssistant,onBookmark,onOpenLibrary,onSettings,onSearchOptions),home=!pageOpen)
     }
 }
 
 private fun createWebView(
     context: Context,
+    onFollowLink: () -> Unit,
     onUrlChanged: (String) -> Unit,
-    onVisitedPage: (String, String) -> Unit
+    onVisitedPage: (String, String) -> Unit,
+    onProgressChanged: (Int) -> Unit
 ): WebView = WebView(context).apply {
+    installDownloads()
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.loadsImagesAutomatically = true
@@ -596,31 +929,25 @@ private fun createWebView(
     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
     webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame && request.hasGesture()) onFollowLink()
+            return request.isForMainFrame && request.url.scheme?.lowercase() !in setOf("http", "https")
+        }
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             onUrlChanged(url)
         }
         override fun onPageFinished(view: WebView, url: String) {
+            if (view.url != url) return
+            if (url.equals("about:blank", ignoreCase = true)) {
+                view.clearHistory()
+                return
+            }
             onVisitedPage(url, view.title.orEmpty())
         }
     }
-    webChromeClient = WebChromeClient()
-}
-
-@Composable
-private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Surface(
-        color = Color(0xFF241A34),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
-    ) {
-        Column(
-            modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
-            Text(label, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface)
+    webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            onProgressChanged(newProgress.coerceIn(0, 100))
         }
     }
 }
@@ -628,108 +955,291 @@ private fun ToolButton(label: String, icon: androidx.compose.ui.graphics.vector.
 @Composable
 private fun YukiPage(
     assistant: AssistantProfile,
+    panelAlpha: Float,
     messages: List<ChatMessage>,
+    streamingText: String,
+    streamingComplete: Boolean,
+    streamedReplyTimestamp: Long?,
+    onStreamingDisplayed: () -> Unit,
     provider: String,
+    model: String,
+    offlineMode: Boolean,
+    apiEnabled: Boolean,
+    apiKeyAvailable: Boolean,
+    validatingApi: Boolean,
     sending: Boolean,
     error: String?,
     onSend: (String) -> Unit,
     onClear: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onToggleApiMode: (Boolean) -> Unit,
+    onReplyTextColorChange: (String) -> Unit,
+    agents: () -> Unit,
+    onLocalPhrase: () -> Unit
 ) {
-    var input by remember { mutableStateOf("") }
+    var input by androidx.compose.runtime.saveable.rememberSaveable(assistant.id) { mutableStateOf("") }
+    val voiceContext = LocalContext.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { input = it }
+    }
+    var mouthOpen by remember(assistant.id) { mutableStateOf(false) }
+    var activeTypewriterKey by remember(assistant.id) { mutableStateOf<String?>(null) }
+    var showReplyColorDialog by remember(assistant.id) { mutableStateOf(false) }
+    var replyColorDraft by remember(assistant.id, assistant.replyTextHex) { mutableStateOf(assistant.replyTextHex) }
+    val knownMessageKeys = remember(assistant.id) {
+        mutableStateListOf<String>().apply {
+            messages.forEachIndexed { index, message -> add(chatMessageKey(index, message)) }
+        }
+    }
     val keyboard = LocalSoftwareKeyboardController.current
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(R.drawable.yuki_avatar),
-                contentDescription = "Юки",
-                modifier = Modifier.size(58.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(assistant.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${provider} · встроенная помощница", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+    val ink = colorFromHex(assistant.replyTextHex)
+    val paper = MaterialTheme.colorScheme.surface
+    val contrast = (maxOf(ink.luminance(),paper.luminance()) + .05f) / (minOf(ink.luminance(),paper.luminance()) + .05f)
+    val replyColor = if (contrast >= 4.5f) ink else MaterialTheme.colorScheme.onSurface
+    val chatListState = remember(assistant.id) { androidx.compose.foundation.lazy.LazyListState() }
+
+    LaunchedEffect(assistant.id, messages.size, messages.lastOrNull()?.createdAt, streamedReplyTimestamp) {
+        val lastIndex = messages.lastIndex
+        val last = messages.lastOrNull()
+        if (last != null && last.role == "assistant") {
+            val key = chatMessageKey(lastIndex, last)
+            if (key !in knownMessageKeys) {
+                knownMessageKeys.add(key)
+                if (last.createdAt != streamedReplyTimestamp) {
+                    activeTypewriterKey = key
+                    mouthOpen = false
+                }
             }
-            IconButton(onClick = onClear) { Icon(Icons.Filled.Delete, contentDescription = "Очистить чат") }
+        }
+    }
+
+    val animateChat = LocalOptions.current.animations
+    val streamScrollBucket = streamingText.length / 36
+    LaunchedEffect(assistant.id, messages.size, sending, error, streamScrollBucket, streamingComplete) {
+        val itemCount = messages.size +
+            (if (messages.isEmpty()) 1 else 0) +
+            (if (streamingText.isNotBlank()) 1 else 0) +
+            (if (sending && streamingText.isBlank()) 1 else 0) +
+            (if (error != null) 1 else 0)
+        if (itemCount > 0) {
+            if (animateChat) chatListState.animateScrollToItem(itemCount - 1)
+            else chatListState.scrollToItem(itemCount - 1)
+        }
+    }
+
+    val compactChat = WindowInsets.ime.getBottom(LocalDensity.current)>0 || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
+    val speakingNow = mouthOpen && assistant.mouthAnimationEnabled && LocalOptions.current.animations
+    var tools by remember(assistant.id) { mutableStateOf(false) }
+    var clearRequested by remember(assistant.id) { mutableStateOf(false) }
+    if (clearRequested) AlertDialog(
+        onDismissRequest={ clearRequested=false },
+        title={ Text(tr("Очистить этот чат?","Clear this chat?")) },
+        text={ Text(tr("Сообщения в этом диалоге будут удалены с устройства.","This conversation will be deleted from this device.")) },
+        confirmButton={ TextButton({clearRequested=false; onClear()},enabled=!sending){ Text(tr("Очистить","Clear")) } },
+        dismissButton={ TextButton({clearRequested=false}){ Text(tr("Отмена","Cancel")) } })
+    Column(Modifier.fillMaxSize().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).pressable(onClick=agents).heightIn(min=52.dp),verticalArrangement=Arrangement.Center) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(assistant.name,Modifier.weight(1f,fill=false),fontSize=22.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Icon(NovaIcons.ExpandMore,tr("Помощники","Assistants"),Modifier.size(20.dp))
+                }
+                val state = when {
+                    validatingApi -> tr("Проверяю ключ…","Checking key…")
+                    sending -> tr("Отвечает…","Replying…")
+                    offlineMode -> tr("Офлайн","Offline")
+                    !apiKeyAvailable -> tr("Нужен ключ","Missing key")
+                    else -> "$provider · $model"
+                }
+                Text(state,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=NovaSurface.muted())
+            }
+            TextButton(onClick={
+                if(!apiKeyAvailable) onOpenSettings() else onToggleApiMode(!apiEnabled)
+            }, enabled=!validatingApi && !sending) {
+                Text(if (apiEnabled && apiKeyAvailable) tr("Отключить API","Turn API off") else tr("Включить API","Enable API"),fontSize=14.sp)
+            }
+            Box {
+                GlassIcon(NovaIcons.More,tr("Действия чата","Chat actions")) { tools=true }
+                DropdownMenu(expanded=tools,onDismissRequest={ tools=false }) {
+                    DropdownMenuItem(text={Text(tr("Настройки помощника","Assistant settings"))},
+                        leadingIcon={Icon(NovaIcons.Tune,null)},onClick={tools=false;onOpenSettings()})
+                    DropdownMenuItem(text={Text(tr("Цвет текста ответов","Reply text color"))},
+                        leadingIcon={Icon(NovaIcons.Palette,null)},onClick={tools=false;showReplyColorDialog=true})
+                    DropdownMenuItem(text={Text(tr("Очистить чат","Clear chat"))},enabled=!sending,
+                        leadingIcon={Icon(NovaIcons.Delete,null)},onClick={tools=false;clearRequested=true})
+                }
+            }
+        }
+        if (!compactChat) {
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                AssistantStageCharacter(assistant=assistant,size=if(messages.isEmpty()) 144.dp else 90.dp,
+                    speaking=speakingNow,expression=when {
+                        sending -> chatExpression(messages.lastOrNull { it.role=="user" }?.text.orEmpty())
+                        messages.isEmpty() -> Expression.WARM
+                        else -> Expression.REST
+                    },mouthAnimationEnabled=assistant.mouthAnimationEnabled)
+            }
+        }
+        LazyColumn(state=chatListState,modifier=Modifier.weight(1f).fillMaxWidth(),
+            contentPadding=PaddingValues(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if (messages.isEmpty()) {
+                item(key="welcome-"+assistant.id) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Text(if(offlineMode) tr("Поболтаем?","Shall we chat?") else tr("Чем помочь?","How can I help?"),
+                            fontSize=24.sp,fontWeight=FontWeight.SemiBold)
+                        Text(when {
+                            offlineMode && assistant.id=="yuki" -> tr("Сейчас я офлайн. Могу рассказать анекдот или сыграть с тобой в кружки.","I’m offline. Try a joke or a game of cups.")
+                            offlineMode -> tr("Сейчас доступны короткие ответы без сети.","Short local replies are available offline.")
+                            else -> tr("Напиши вопрос или воспользуйся микрофоном.","Type a question or use the mic.")
+                        },color=NovaSurface.muted(),fontSize=16.sp,lineHeight=23.sp,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        if (offlineMode && assistant.id=="yuki") Text(tr("Для свободного диалога включи API вверху.","Enable the API above for full conversations."),color=NovaSurface.muted(),fontSize=14.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+
+            itemsIndexed(
+                messages,
+                key = { index, message -> chatMessageKey(index, message) }
+            ) { index, message ->
+                val fromUser = message.role == "user"
+                val messageKey = chatMessageKey(index, message)
+                val isBeingShownAsStream = streamingText.isNotBlank() &&
+                    message.role == "assistant" && message.createdAt == streamedReplyTimestamp
+                val animateThisMessage = animateChat && !fromUser && messageKey == activeTypewriterKey
+                if (!isBeingShownAsStream) AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(animationSpec = tween(if(animateChat) 200 else 0)) +
+                        slideInVertically(animationSpec = tween(if(animateChat) 220 else 0), initialOffsetY = { it / 10 })
+                ) {
+                    if (fromUser) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Surface(
+                                modifier = Modifier.widthIn(max = 300.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(20.dp,20.dp,6.dp,20.dp)
+                            ) {
+                                Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                    Text(message.text, fontSize = 16.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                            Surface(
+                                modifier = Modifier.widthIn(max = 300.dp),
+                                color = NovaSurface.raised(),
+                                shape = RoundedCornerShape(20.dp,20.dp,20.dp,6.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NovaSurface.label().copy(.07f))
+                            ) {
+                                Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                    if (animateThisMessage) {
+                                        TypewriterText(
+                                            text = message.text,
+                                            speedMs = assistant.typingSpeedMs,
+                                            replyTextColor = replyColor,
+                                            animate = true,
+                                            onMouthState = { mouthOpen = it },
+                                            onFinished = {
+                                                if (activeTypewriterKey == messageKey) activeTypewriterKey = null
+                                                mouthOpen = false
+                                            }
+                                        )
+                                    } else {
+                                        Text(message.text, fontSize = 16.sp, lineHeight = 23.sp, color = replyColor, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (streamingText.isNotBlank()) {
+                item(key = "streaming-" + assistant.id) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                        Surface(
+                            modifier = Modifier.widthIn(max = 300.dp),
+                            color = NovaSurface.raised(),
+                            shape = RoundedCornerShape(20.dp,20.dp,20.dp,6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, NovaSurface.label().copy(.07f))
+                        ) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                                StreamingQueueText(
+                                    streamKey = assistant.id,
+                                    text = streamingText,
+                                    speedMs = assistant.typingSpeedMs,
+                                    replyTextColor = replyColor,
+                                    complete = streamingComplete,
+                                    onMouthState = { mouthOpen = it },
+                                    onFinished = {
+                                        mouthOpen = false
+                                        onStreamingDisplayed()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (sending) {
+                item(key = "typing-" + assistant.id) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistantChibiAvatar(assistant, 42.dp, speaking = false, mouthAnimationEnabled = assistant.mouthAnimationEnabled)
+                        Text(assistant.name + " готовит ответ…", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                        TypingDots()
+                    }
+                }
+            }
+
+            if (error != null) {
+                item(key = "error-" + assistant.id) {
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+                        Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+
+        if (!compactChat) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            if (assistant.id=="yuki") {
+                OutlinedButton(onClick={onSend("Расскажи анекдот")},enabled=!sending,modifier=Modifier.height(48.dp)) {
+                    Text(if (messages.lastOrNull { it.role=="user" }?.text=="Расскажи анекдот") tr("Ещё","Another") else tr("Анекдот","Joke"))
+                }
+                OutlinedButton(onClick={onSend("Расскажи что-нибудь")},enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Расскажи","Story")) }
+            }
+            
+            OutlinedButton(onClick=onLocalPhrase,enabled=!sending,modifier=Modifier.height(48.dp)) { Text(tr("Фраза","Phrase")) }
         }
         Surface(
-            color = Color(0xFF201531).copy(alpha = 0.88f),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9C75FF).copy(alpha = 0.25f))
+            modifier = Modifier,
+            color = NovaSurface.raised(),
+            shape = RoundedCornerShape(32.dp)
         ) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${assistant.name} на связи", fontWeight = FontWeight.SemiBold)
-                    Text("Характер и стиль ответа задаются профилем помощника.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                }
-                TextButton(onClick = onOpenSettings) { Text("API") }
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            reverseLayout = false,
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            if (messages.isEmpty()) {
-                item {
-                    Surface(color = Color(0xFF171020).copy(alpha = 0.8f), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Хмпф. Ну и что будем искать?", fontWeight = FontWeight.SemiBold)
-                            Text("Спроси меня о сайте, попроси объяснить тему или помочь разобраться с текстом.", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-                        }
-                    }
-                }
-            }
-            itemsIndexed(messages) { index, message ->
-                val fromUser = message.role == "user"
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
-                    Surface(
-                        color = if (fromUser) Color(0xFF553D7C) else Color(0xFF211831),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.widthIn(max = 320.dp)
-                    ) {
-                        Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
-                            Text(if (fromUser) "Ты" else assistant.name, fontSize = 10.sp, color = Color(0xFFD8C9FF), fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(3.dp))
-                            Text(message.text, fontSize = 13.sp, lineHeight = 19.sp)
-                        }
-                    }
-                }
-            }
-            if (sending) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("${assistant.name} печатает…", fontSize = 12.sp, color = MaterialTheme.colorScheme.secondary)
-                    }
-                }
-            }
-            if (error != null) {
-                item {
-                    Surface(color = Color(0xFF44202F), shape = RoundedCornerShape(12.dp)) {
-                        Text(error, modifier = Modifier.padding(12.dp), color = Color(0xFFFFD8E0), fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        Surface(color = Color(0xFF211631).copy(alpha = 0.95f), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick={
+                    runCatching {
+                        voice.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+                    }.onFailure { android.widget.Toast.makeText(voiceContext,"Голосовой ввод недоступен",0).show() }
+                }) { Icon(NovaIcons.Mic,tr("Голосовой ввод","Voice input")) }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Напиши Юки…", fontSize = 13.sp) },
+                    placeholder = { Text(tr("Сообщение…","Message…"), fontSize = 16.sp) },
                     singleLine = false,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
-                        val outgoing = input
-                        input = ""
-                        keyboard?.hide()
-                        onSend(outgoing)
+                        if (input.isNotBlank() && !sending) {
+                            val outgoing = input
+                            input = ""
+                            keyboard?.hide()
+                            onSend(outgoing)
+                        }
                     }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
@@ -740,20 +1250,274 @@ private fun YukiPage(
                 )
                 IconButton(
                     onClick = {
-                        val outgoing = input
-                        input = ""
-                        keyboard?.hide()
-                        onSend(outgoing)
+                        if (input.isNotBlank() && !sending) {
+                            val outgoing = input
+                            input = ""
+                            keyboard?.hide()
+                            onSend(outgoing)
+                        }
                     },
-                    enabled = input.isNotBlank() && !sending
-                ) { Icon(Icons.Filled.Send, contentDescription = "Отправить", tint = MaterialTheme.colorScheme.primary) }
+                    enabled = input.isNotBlank() && !sending,
+                    modifier=Modifier.size(48.dp).clip(CircleShape).background(if(input.isNotBlank() && !sending) NovaSurface.label() else NovaSurface.label().copy(.08f))
+                ) { Icon(NovaIcons.Send, contentDescription=tr("Отправить","Send"), tint=if(input.isNotBlank() && !sending) NovaSurface.base() else NovaSurface.muted()) }
             }
+        }
+    }
+    if (showReplyColorDialog) {
+        val replyColors = if(NovaSurface.day()) listOf("#15161A","#504A96","#25545B","#662B45","#38563B","#694720") else listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8")
+        AlertDialog(
+            onDismissRequest = { showReplyColorDialog = false },
+            title = { Text(tr("Цвет ответов · ${assistant.name}","Reply color · ${assistant.name}")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Выбери оттенок для ответов. При низком контрасте используется основной цвет текста.","Choose a color with good contrast."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                    FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        replyColors.forEach { hex ->
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(hex))
+                                    .border(if (replyColorDraft.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                    .clickable { replyColorDraft = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (replyColorDraft.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = replyColorDraft,
+                        onValueChange = { replyColorDraft = it },
+                        label = { Text(tr("HEX-цвет","HEX color")) },
+                        singleLine = true,
+                        isError = !replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+                            onReplyTextColorChange(replyColorDraft.uppercase())
+                            showReplyColorDialog = false
+                        }
+                    },
+                    enabled = replyColorDraft.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+                ) { Text(tr("Сохранить","Save")) }
+            },
+            dismissButton = { TextButton(onClick = { showReplyColorDialog = false }) { Text(tr("Отмена","Cancel")) } }
+        )
+    }
+}
+
+@Composable
+internal fun AssistantStageCharacter(
+    assistant: AssistantProfile,
+    size: Dp,
+    speaking: Boolean,
+    mouthAnimationEnabled: Boolean,
+    expression: Expression = Expression.REST
+) {
+    if (assistant.id == "yuki") {
+        YukiChibiModel(
+            expression = expression,
+            size = size,
+            speaking = speaking,
+            mouthAnimationEnabled = mouthAnimationEnabled
+        )
+    } else {
+        AssistantChibiAvatar(
+            assistant = assistant,
+            size = size * 0.78f,
+            speaking = speaking,
+            mouthAnimationEnabled = mouthAnimationEnabled
+        )
+    }
+}
+
+@Composable
+private fun AssistantChibiAvatar(
+    assistant: AssistantProfile,
+    size: Dp,
+    speaking: Boolean,
+    mouthAnimationEnabled: Boolean
+) {
+    if (assistant.id == "yuki") {
+        Box(
+            Modifier.size(size * 1.22f).offset(x = 3.dp, y = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            YukiChibiModel(
+                size = size * 1.22f,
+                speaking = speaking,
+                mouthAnimationEnabled = mouthAnimationEnabled
+            )
+        }
+    } else {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            when {
+                assistant.avatarUri != null -> UriAvatar(assistant.avatarUri, size, assistant.avatarColor)
+                else -> Box(
+                    Modifier.size(size).clip(CircleShape).background(colorFromHex(assistant.avatarColor)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(assistant.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+                }
+            }
+            if (assistant.avatarUri != null && speaking && mouthAnimationEnabled) {
+                CustomAssistantMouth(
+                    size = size,
+                    x = assistant.mouthX,
+                    y = assistant.mouthY,
+                    modifier = Modifier.align(Alignment.TopStart)
+                )
+            }
+            Box(Modifier.matchParentSize().border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), CircleShape))
         }
     }
 }
 
 @Composable
+private fun CustomAssistantMouth(size: Dp, x: Float, y: Float, modifier: Modifier = Modifier) {
+    val pulse = remember { Animatable(0.12f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            pulse.animateTo(1f, animationSpec = tween(95))
+            pulse.animateTo(0.12f, animationSpec = tween(95))
+        }
+    }
+    val mouthWidth = size * (8f / 88f)
+    val mouthHeight = size * ((2f + pulse.value * 4f) / 88f)
+    Box(
+        modifier
+            .offset(
+                x = size * x.coerceIn(0.05f, 0.95f) - mouthWidth / 2f,
+                y = size * y.coerceIn(0.05f, 0.95f) - mouthHeight / 2f
+            )
+            .size(width = mouthWidth, height = mouthHeight)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color(0xFF71334F))
+    )
+}
+
+@Composable
+private fun TypewriterText(
+    text: String,
+    speedMs: Int,
+    replyTextColor: Color,
+    animate: Boolean,
+    onMouthState: (Boolean) -> Unit,
+    onFinished: () -> Unit
+) {
+    val totalCodePoints = remember(text) { text.codePointCount(0, text.length) }
+    var visibleCodePoints by remember(text, animate) {
+        mutableStateOf(if (animate) 0 else totalCodePoints)
+    }
+    val latestMouthState by rememberUpdatedState(onMouthState)
+    val latestFinished by rememberUpdatedState(onFinished)
+
+    LaunchedEffect(text, animate, speedMs) {
+        if (!animate || totalCodePoints == 0) {
+            visibleCodePoints = totalCodePoints
+            latestMouthState(false)
+            latestFinished()
+            return@LaunchedEffect
+        }
+
+        visibleCodePoints = 0
+        val safeSpeed = speedMs.coerceIn(10, 70)
+        while (visibleCodePoints < totalCodePoints) {
+            val currentCount = visibleCodePoints
+            val step = maxOf(if (safeSpeed <= 16) 2 else 1, (totalCodePoints - currentCount) / 36)
+            val nextCount = (currentCount + step).coerceAtMost(totalCodePoints)
+            val prefix = codePointPrefix(text, nextCount)
+            val lastCodePoint = text.codePointBefore(prefix.length)
+            visibleCodePoints = nextCount
+            val pause = when (lastCodePoint) {
+                '.'.code, '!'.code, '?'.code, '…'.code -> 150L
+                ','.code, ';'.code, ':'.code -> 85L
+                '\n'.code -> 70L
+                else -> 0L
+            }
+            latestMouthState(pause == 0L && !Character.isWhitespace(lastCodePoint))
+            val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
+            delay(safeSpeed.toLong() + pause + spaceDelay)
+        }
+        latestMouthState(false)
+        latestFinished()
+    }
+
+    Text(
+        text = codePointPrefix(text, visibleCodePoints),
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
+        color = replyTextColor,
+        fontWeight = FontWeight.Medium
+    )
+}
+
+private fun chatMessageKey(index: Int, message: ChatMessage): String =
+    message.createdAt.toString() + "_" + message.role + "_" + index
+
+@Composable
+private fun StreamingQueueText(
+    streamKey: String,
+    text: String,
+    speedMs: Int,
+    replyTextColor: Color,
+    complete: Boolean,
+    onMouthState: (Boolean) -> Unit,
+    onFinished: () -> Unit
+) {
+    var visibleCodePoints by remember(streamKey) { mutableStateOf(0) }
+    val latestText by rememberUpdatedState(text)
+    val latestComplete by rememberUpdatedState(complete)
+    val latestMouthState by rememberUpdatedState(onMouthState)
+    val latestFinished by rememberUpdatedState(onFinished)
+
+    LaunchedEffect(streamKey) {
+        val safeSpeed = speedMs.coerceIn(10, 70)
+        while (true) {
+            val currentText = latestText
+            val total = currentText.codePointCount(0, currentText.length)
+            if (visibleCodePoints < total) {
+                val currentCount = visibleCodePoints
+                val step = maxOf(if (safeSpeed <= 16) 2 else 1, (total - currentCount) / 36)
+                val nextCount = (currentCount + step).coerceAtMost(total)
+                val prefix = codePointPrefix(currentText, nextCount)
+                val lastCodePoint = currentText.codePointBefore(prefix.length)
+                visibleCodePoints = nextCount
+                val pause = when (lastCodePoint) {
+                    '.'.code, '!'.code, '?'.code, '…'.code -> 150L
+                    ','.code, ';'.code, ':'.code -> 85L
+                    10 -> 70L
+                    else -> 0L
+                }
+                latestMouthState(pause == 0L && !Character.isWhitespace(lastCodePoint))
+                val spaceDelay = if (Character.isWhitespace(lastCodePoint)) 12L else 0L
+                delay(safeSpeed.toLong() + pause + spaceDelay)
+            } else if (latestComplete) {
+                latestMouthState(false)
+                latestFinished()
+                break
+            } else {
+                latestMouthState(false)
+                delay(60L)
+            }
+        }
+    }
+
+    Text(
+        text = codePointPrefix(text, visibleCodePoints),
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
+        color = replyTextColor,
+        fontWeight = FontWeight.Medium
+    )
+}
+
+@Composable
 private fun LibraryPage(
+    games: () -> Unit,
+    cups: () -> Unit,
     history: List<HistoryEntry>,
     bookmarks: List<Bookmark>,
     panelAlpha: Float,
@@ -761,33 +1525,60 @@ private fun LibraryPage(
     onRemoveBookmark: (String) -> Unit,
     onClearHistory: () -> Unit
 ) {
-    var selected by remember { mutableStateOf("Закладки") }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Библиотека", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selected == "Закладки", onClick = { selected = "Закладки" }, label = { Text("Закладки (${bookmarks.size})") })
-            FilterChip(selected = selected == "История", onClick = { selected = "История" }, label = { Text("История (${history.size})") })
-        }
-        if (selected == "История") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClearHistory, enabled = history.isNotEmpty()) { Text("Очистить историю") }
-            }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (selected == "Закладки") {
-                if (bookmarks.isEmpty()) item { EmptyState("Здесь пока нет закладок", "Нажми на значок закладки в браузере, чтобы сохранить сайт.") }
-                items(bookmarks, key = { it.url }) { item ->
-                    LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = {
-                        IconButton(onClick = { onRemoveBookmark(item.url) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить закладку") }
-                    })
+    var saved by remember { mutableStateOf(true) }
+    var query by remember { mutableStateOf("") }
+    var clearRequested by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val term=query.trim()
+    val pages=remember(saved,term,bookmarks,history) {
+        (if(saved) bookmarks.map { it.title to it.url } else history.map { it.title to it.url })
+            .filter { it.first.contains(term,true) || it.second.contains(term,true) }
+    }
+    if (clearRequested) AlertDialog(
+        onDismissRequest={clearRequested=false},title={Text(tr("Очистить историю?","Clear history?"))},
+        text={Text(tr("Закладки останутся на месте.","Your bookmarks will be kept."))},
+        confirmButton={TextButton({clearRequested=false;onClearHistory()}){Text(tr("Очистить","Clear"))}},
+        dismissButton={TextButton({clearRequested=false}){Text(tr("Отмена","Cancel"))}})
+    LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),
+        contentPadding=PaddingValues(top=12.dp,bottom=20.dp)) {
+        item { Row(verticalAlignment=Alignment.CenterVertically) {
+            NovaHeading(tr("Библиотека","Library"),Modifier.weight(1f))
+            GlassIcon(NovaIcons.Download,tr("Загрузки","Downloads")) { context.openDownloads() }
+        } }
+        item { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+            shape=CircleShape,placeholder={Text(tr("Найти страницу","Find a page"))},
+            leadingIcon={Icon(NovaIcons.Search,null)},trailingIcon={
+                if(query.isNotEmpty()) GlassIcon(NovaIcons.Close,tr("Очистить поиск","Clear search")) {query=""}
+            }) }
+        item { Row(Modifier.fillMaxWidth().softPanel(40.dp).padding(4.dp)) {
+            listOf(true,false).forEach { b ->
+                val selected = b==saved
+                val caption = if(b) tr("Закладки","Bookmarks")+" · "+bookmarks.size else tr("История","History")+" · "+history.size
+                Box(Modifier.weight(1f).clip(CircleShape).background(if(selected) NovaSurface.label() else Color.Transparent)
+                    .pressable {saved=b}.heightIn(min=48.dp).padding(horizontal=6.dp),contentAlignment=Alignment.Center) {
+                    Text(caption,fontSize=15.sp,color=if(selected) NovaSurface.base() else NovaSurface.muted(),
+                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 }
-            } else {
-                if (history.isEmpty()) item { EmptyState("История пуста", "Открытые страницы появятся здесь.") }
-                items(history, key = { "${it.url}_${it.visitedAt}" }) { item ->
-                    LibraryItem(title = item.title, subtitle = item.url, panelAlpha = panelAlpha, onClick = { onOpen(item.url) }, trailing = null)
-                }
             }
+        } }
+        if(!saved && history.isNotEmpty()) item {
+            TextButton(onClick={clearRequested=true}) { Text(tr("Очистить историю","Clear history")) }
         }
+        if(pages.isEmpty()) item {
+            if(term.isNotEmpty()) EmptyState(tr("Ничего не найдено","No matches"),tr("Попробуй другое название или адрес.","Try a different title or address."),panelAlpha)
+            else if(saved) EmptyState(tr("Здесь пока нет закладок","No bookmarks yet"),tr("На открытой странице выбери «Добавить закладку» в меню ⋯.","Use Add bookmark in the page menu."),panelAlpha)
+            else EmptyState(tr("История пуста","No history"),tr("Открытые страницы появятся здесь.","Visited pages will appear here."),panelAlpha)
+        }
+        itemsIndexed(pages) { _, row ->
+            LibraryItem(row.first,row.second,panelAlpha,{onOpen(row.second)},if(!saved) null else {
+                { GlassIcon(NovaIcons.Delete,tr("Удалить закладку","Remove bookmark")) {onRemoveBookmark(row.second)} }
+            })
+        }
+        item { Text(tr("Игры","Games"),fontSize=18.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=10.dp)) }
+        item { Pane {
+            Line(tr("Угадай кружку","Find the ball"),icon=NovaIcons.Cup,onClick=cups)
+            Line(tr("Тетрис","Tetris"),icon=NovaIcons.SportsEsports,onClick=games)
+        } }
     }
 }
 
@@ -799,11 +1590,11 @@ private fun LibraryItem(
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)?
 ) {
-    Surface(color = Color(0xFF20172C).copy(alpha = panelAlpha), shape = RoundedCornerShape(16.dp)) {
+    Surface(color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha), shape = RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 13.dp, top = 10.dp, bottom = 10.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title.ifBlank { subtitle }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (trailing != null) trailing()
         }
@@ -815,48 +1606,66 @@ private fun AssistantsPage(
     assistants: List<AssistantProfile>,
     selectedId: String,
     panelAlpha: Float,
+    defaultProvider: String,
+    defaultModel: String,
     onSelect: (String) -> Unit,
     onSave: (AssistantProfile) -> Unit,
+    onConfigureConnection: (AssistantProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
     var editing by remember { mutableStateOf<AssistantProfile?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var showYukiLockNotice by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Помощники", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Выбирай Юки или создай своего персонажа.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                NovaHeading(tr("Помощники","Assistants"))
+                Text(tr("Выбирай Юки или создай своего персонажа.","Choose Yuki or create an assistant."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
             }
-            Button(onClick = { creating = true }) { Icon(Icons.Filled.Add, contentDescription = null); Text("Создать") }
+            Button(
+                onClick = { creating = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NovaSurface.tint()
+                )
+            ) { Icon(NovaIcons.Add, contentDescription = null); Text(tr("Создать","Create")) }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(assistants, key = { it.id }) { profile ->
                 Surface(
-                    color = Color(0xFF20172C).copy(alpha = panelAlpha),
+                    modifier = Modifier,
+                    color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha),
                     shape = RoundedCornerShape(18.dp),
                     border = if (profile.id == selectedId) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
                 ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (profile.isBuiltIn) {
-                            Image(painterResource(R.drawable.yuki_avatar), contentDescription = profile.name, modifier = Modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                        } else if (profile.avatarUri != null) {
-                            UriAvatar(profile.avatarUri, 52.dp, fallbackColor = profile.avatarColor)
-                        } else {
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(colorFromHex(profile.avatarColor)), contentAlignment = Alignment.Center) {
-                                Text(profile.name.take(1).uppercase(), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
+                        AssistantChibiAvatar(
+                            assistant = profile,
+                            size = 52.dp,
+                            speaking = false,
+                            mouthAnimationEnabled = profile.mouthAnimationEnabled
+                        )
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(profile.name, fontWeight = FontWeight.Bold)
-                            Text(profile.personality, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (profile.id == selectedId) Text("Выбран", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(profile.personality, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (profile.id == selectedId) Text(tr("Выбран","Selected"), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            TextButton(onClick = { onSelect(profile.id) }) { Text("Выбрать") }
-                            if (!profile.isBuiltIn) Row {
-                                IconButton(onClick = { editing = profile }) { Icon(Icons.Filled.Tune, contentDescription = "Изменить") }
-                                IconButton(onClick = { onDelete(profile.id) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+                            TextButton(onClick = { onSelect(profile.id) }) { Text(tr("Выбрать","Select")) }
+                            if (profile.isBuiltIn) {
+                                TextButton(onClick = { onConfigureConnection(profile) }) {
+                                    Text("API", fontSize = 14.sp)
+                                }
+                                IconButton(onClick = { showYukiLockNotice = true }) {
+                                    Icon(NovaIcons.Tune, contentDescription = "Характер и оформление Юки заблокированы")
+                                }
+                            } else {
+                                IconButton(onClick = { editing = profile }) {
+                                    Icon(NovaIcons.Tune, contentDescription = tr("Настроить помощника","Edit assistant"))
+                                }
+                                IconButton(onClick = { onDelete(profile.id) }) {
+                                    Icon(NovaIcons.Delete, contentDescription = tr("Удалить","Delete"))
+                                }
                             }
                         }
                     }
@@ -867,15 +1676,200 @@ private fun AssistantsPage(
     if (creating || editing != null) {
         AssistantEditorDialog(
             initial = editing,
+            defaultProvider = defaultProvider,
+            defaultModel = defaultModel,
             onDismiss = { creating = false; editing = null },
             onSave = { profile -> onSave(profile); creating = false; editing = null }
+        )
+    }
+    if (showYukiLockNotice) {
+        AlertDialog(
+            onDismissRequest = { showYukiLockNotice = false },
+            title = { Text(tr("Юки · встроенный помощник","Yuki · built-in assistant")) },
+            text = { Text(tr("Характер Юки сохранён. Открой «Меню → Юки», чтобы изменить стиль ответов и анимацию.","Yuki keeps her personality. Open Menu → Yuki to change her style and motion.")) },
+            confirmButton = {
+                TextButton(onClick = { showYukiLockNotice = false }) { Text(tr("Понял","OK")) }
+            }
         )
     }
 }
 
 @Composable
+private fun AssistantConnectionDialog(
+    profile: AssistantProfile,
+    defaultProvider: String,
+    defaultModel: String,
+    secrets: SecretsStore,
+    onDismiss: () -> Unit,
+    onOpenKeys: () -> Unit,
+    onSave: (AssistantProfile) -> Unit
+) {
+    val providers = listOf("DeepSeek", "OpenAI", "Google Gemini", "Groq", "Claude")
+    val scope = rememberCoroutineScope()
+
+
+    var provider by remember(profile.id, profile.provider) {
+        mutableStateOf(profile.provider.ifBlank { defaultProvider })
+    }
+    var model by remember(profile.id, profile.provider, profile.model) {
+        mutableStateOf(profile.model.ifBlank { defaultModel })
+    }
+    var apiKeyDraft by remember(profile.id) {
+        mutableStateOf("")
+    }
+    var keySaved by remember(profile.id, profile.provider) {
+        mutableStateOf(secrets.has(profile.provider.ifBlank { defaultProvider }, profile.id))
+    }
+    var checking by remember(profile.id) { mutableStateOf(false) }
+    var keyStatus by remember(profile.id) { mutableStateOf("") }
+    var availableModels by remember(profile.id) { mutableStateOf(emptyList<String>()) }
+
+    val connectionChanged = provider != profile.provider || model.trim() != profile.model
+    // Only the freshly verified key and a model listed by this provider qualify.
+    val ready = profile.id=="yuki" && !checking && keySaved && apiKeyDraft.isBlank() && model.trim() in availableModels
+
+    fun validateAndSaveKey() {
+        val candidate = apiKeyDraft.trim().ifBlank { secrets.read(provider, profile.id).orEmpty() }
+        if (candidate.isBlank()) {
+            keyStatus = "Сначала добавь API-ключ для этого помощника."
+            keySaved = false
+            return
+        }
+        checking = true
+        keyStatus = "Проверяю ключ и получаю модели…"
+        scope.launch {
+            try {
+                val checkedProvider = provider
+                val checkedDraft = apiKeyDraft
+                availableModels = emptyList()
+                val models = AiClient.listModels(checkedProvider, candidate).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                check(models.isNotEmpty()) { "Провайдер не вернул доступных моделей." }
+                if (provider != checkedProvider || apiKeyDraft != checkedDraft) return@launch
+                if (apiKeyDraft.isNotBlank()) {
+                    secrets.save(provider, profile.id, candidate)
+                    apiKeyDraft = ""
+                }
+                keySaved = true
+                availableModels = models
+                if (model !in models) model = models.first()
+                keyStatus = "Ключ действителен и сохранён для «${profile.name}». Найдено моделей: ${models.size}."
+            } catch (error: Exception) {
+                keyStatus = error.message ?: "Не удалось проверить ключ. Проверь его и подключение."
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Подключение · ","Connect · ") + profile.name) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 505.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    tr("Провайдер, модель и API-ключ сохраняются отдельно для этого помощника. Ключ шифруется Android Keystore и не используется другими агентами.","Provider, model and encrypted API key are saved separately for this assistant."),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    lineHeight = 20.sp
+                )
+                Choice(tr("Провайдер","Provider"),provider,providers.map { it to it }) { option ->
+                    if (option!=provider && !checking) {
+                        provider=option
+                        model=suggestedModelName(option)
+                        apiKeyDraft=""
+                        keySaved=secrets.has(option,profile.id)
+                        availableModels=emptyList()
+                        keyStatus=""
+                    }
+                }
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Модель","Model")) },
+                    singleLine = true
+                )
+                if (availableModels.isNotEmpty()) {
+                    Choice(tr("Доступные модели","Available models"),model,availableModels.map { it to it }) {model=it}
+                }
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("API-ключ $provider","$provider API key")) },
+                    placeholder = {
+                        Text(if (keySaved) tr("Ключ уже сохранён — оставь поле пустым или введи новый","Leave blank to keep your saved key") else tr("Вставь ключ для этого помощника","Enter a key for this assistant"))
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Button(
+                        onClick = ::validateAndSaveKey,
+                        enabled = !checking && (apiKeyDraft.isNotBlank() || keySaved),
+                        modifier = Modifier.fillMaxWidth().heightIn(min=48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NovaSurface.tint())
+                    ) {
+                        Text(if (checking) tr("Проверка…","Checking…") else if (keySaved && apiKeyDraft.isBlank()) tr("Проверить ключ","Verify key") else tr("Проверить и сохранить","Verify and save"))
+                    }
+                    if (keySaved) TextButton(
+                        onClick = {
+                            secrets.delete(provider, profile.id)
+                            apiKeyDraft = ""
+                            keySaved = false
+                            availableModels = emptyList()
+                            keyStatus = "Ключ удалён только у этого помощника."
+                        },
+                        enabled = keySaved && !checking
+                    ) { Text(tr("Удалить","Delete")) }
+                }
+                if (keyStatus.isNotBlank()) {
+                    Text(
+                        keyStatus,
+                        fontSize = 14.sp,
+                        color = if (keySaved && keyStatus.startsWith("Ключ действителен")) NovaSurface.tint() else MaterialTheme.colorScheme.secondary,
+                        lineHeight = 20.sp
+                    )
+                }
+                Text(
+                    if (profile.id=="yuki")
+                        tr("Проверь ключ и нажми «Включить API». Сообщения чата будут отправляться выбранному провайдеру. Подсказки для поиска включаются отдельно.",
+                            "Verify your key, then tap Enable API. Your chat will go to this provider. Search hints use a separate permission.")
+                    else tr("После сохранения включи API в чате.","Enable the API in chat after saving."),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    lineHeight = 20.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val next = profile.copy(provider=provider, model=model.trim(),
+                        apiEnabled = !connectionChanged && keySaved && profile.apiEnabled)
+                    onSave(if (ready) next.withValidatedApiConnection(provider, availableModels) else next)
+                },
+                enabled = !checking && model.isNotBlank() && apiKeyDraft.isBlank()
+            ) { Text(if (ready) tr("Включить API","Enable API") else tr("Сохранить","Save")) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onOpenKeys) { Text(tr("Настройки","Settings")) }
+                TextButton(onClick = onDismiss) { Text(tr("Закрыть","Close")) }
+            }
+        }
+    )
+}
+
+@Composable
 private fun AssistantEditorDialog(
     initial: AssistantProfile?,
+    defaultProvider: String,
+    defaultModel: String,
     onDismiss: () -> Unit,
     onSave: (AssistantProfile) -> Unit
 ) {
@@ -884,6 +1878,17 @@ private fun AssistantEditorDialog(
     var style by remember(initial?.id) { mutableStateOf(initial?.style.orEmpty()) }
     var color by remember(initial?.id) { mutableStateOf(initial?.avatarColor ?: "#8B5CF6") }
     var avatarUri by remember(initial?.id) { mutableStateOf(initial?.avatarUri) }
+    var typingSpeedMs by remember(initial?.id) { mutableStateOf(initial?.typingSpeedMs ?: 22) }
+    var mouthAnimationEnabled by remember(initial?.id) { mutableStateOf(initial?.mouthAnimationEnabled ?: true) }
+    var mouthX by remember(initial?.id) { mutableStateOf(initial?.mouthX ?: 0.5f) }
+    var mouthY by remember(initial?.id) { mutableStateOf(initial?.mouthY ?: 0.58f) }
+    var replyTextHex by remember(initial?.id) { mutableStateOf(initial?.replyTextHex ?: "#F5F1FF") }
+    var provider by remember(initial?.id) {
+        mutableStateOf(initial?.provider?.takeIf { it.isNotBlank() } ?: defaultProvider)
+    }
+    var model by remember(initial?.id) {
+        mutableStateOf(initial?.model?.takeIf { it.isNotBlank() } ?: defaultModel)
+    }
     val context = LocalContext.current
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -893,24 +1898,98 @@ private fun AssistantEditorDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Новый помощник" else "Изменить помощника") },
+        title = { Text(if (initial == null) tr("Новый помощник","New assistant") else tr("Изменить помощника","Edit assistant")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Имя") }, singleLine = true)
-                OutlinedTextField(personality, { personality = it }, label = { Text("Характер") }, minLines = 2)
-                OutlinedTextField(style, { style = it }, label = { Text("Стиль общения") }, minLines = 2)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(name, { name = it }, label = { Text(tr("Имя","Name")) }, singleLine = true)
+                OutlinedTextField(personality, { personality = it }, label = { Text(tr("Характер","Personality")) }, minLines = 2)
+                OutlinedTextField(style, { style = it }, label = { Text(tr("Стиль общения","Conversation style")) }, minLines = 2)
+                Choice(tr("Провайдер","Provider"),provider,listOf("DeepSeek","Groq","Google Gemini","OpenAI","Claude").map { it to it }) {
+                    if (provider != it) { provider=it; model=suggestedModelName(it) }
+                }
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Модель этого помощника","Assistant model")) },
+                    singleLine = true
+                )
+                Text(tr("Провайдер и модель сохраняются отдельно для выбранного помощника. API-ключ берётся из защищённых ключей NOVA для соответствующего провайдера.","Provider and model are saved per assistant."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val selectedAvatar = avatarUri
-                    if (selectedAvatar != null) UriAvatar(selectedAvatar, 48.dp, fallbackColor = color)
-                    else Box(Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(color)), contentAlignment = Alignment.Center) {
-                        Text(name.take(1).ifBlank { "?" }.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .background(colorFromHex(color))
+                            .pointerInput(avatarUri) {
+                                detectTapGestures { tap ->
+                                    mouthX = (tap.x / size.width).coerceIn(0.05f, 0.95f)
+                                    mouthY = (tap.y / size.height).coerceIn(0.05f, 0.95f)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedAvatar != null) UriAvatar(selectedAvatar, 88.dp, fallbackColor = color)
+                        else Text(name.take(1).ifBlank { "?" }.uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .offset(x = 88.dp * mouthX - 4.dp, y = 88.dp * mouthY - 2.dp)
+                                .size(width = 8.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(Color(0xFF71334F))
+                        )
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Аватар помощника", fontWeight = FontWeight.Medium, fontSize = 12.sp)
-                        TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text("Выбрать изображение") }
+                        Text(tr("Аватар помощника","Assistant avatar"), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text(tr("Нажми на лицо в превью, чтобы поставить рот.","Tap the preview to position the mouth."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                        TextButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }) { Text(tr("Выбрать изображение","Choose image")) }
                     }
                 }
-                OutlinedTextField(color, { color = it }, label = { Text("Цвет аватара HEX") }, singleLine = true)
+                OutlinedTextField(color, { color = it }, label = { Text(tr("Цвет аватара HEX","Avatar HEX color")) }, singleLine = true)
+                Text(tr("Положение рта на аватаре","Mouth position"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("По горизонтали · ${(mouthX * 100).toInt()}%","Horizontal · ${(mouthX * 100).toInt()}%"), fontSize = 14.sp)
+                Slider(value = mouthX, onValueChange = { mouthX = it }, valueRange = 0.05f..0.95f)
+                Text(tr("По вертикали · ${(mouthY * 100).toInt()}%","Vertical · ${(mouthY * 100).toInt()}%"), fontSize = 14.sp)
+                Slider(value = mouthY, onValueChange = { mouthY = it }, valueRange = 0.05f..0.95f)
+                Text(tr("Координаты задаются относительно круглого аватара. Сначала выбери изображение, затем подстрой рот под лицо персонажа.","Choose the image first, then adjust the mouth position."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                Text(tr("Цвет текста ответов","Reply text color"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("#F5F1FF", "#D9D0FF", "#BCEBFF", "#FFD9E8", "#D4F8E3", "#FFE7B8").forEach { hex ->
+                        Box(
+                            Modifier.size(26.dp).clip(CircleShape).background(colorFromHex(hex))
+                                .border(if (replyTextHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                                .clickable { replyTextHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (replyTextHex.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран","Selected"), tint = Color(0xFF21152E), modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = replyTextHex,
+                    onValueChange = { replyTextHex = it },
+                    label = { Text(tr("HEX-цвет текста","Text HEX color")) },
+                    singleLine = true
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = mouthAnimationEnabled,
+                        onCheckedChange = { mouthAnimationEnabled = it }
+                    )
+                    Text(tr("Анимация рта во время ответа","Animate speech"), fontSize = 14.sp)
+                }
+                Text(tr("Скорость печати · $typingSpeedMs мс на символ","Typing speed · $typingSpeedMs ms per character"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Slider(
+                    value = typingSpeedMs.toFloat(),
+                    onValueChange = { typingSpeedMs = it.toInt().coerceIn(10, 70) },
+                    valueRange = 10f..70f,
+                    steps = 11
+                )
             }
         },
         confirmButton = {
@@ -924,188 +2003,352 @@ private fun AssistantEditorDialog(
                                 personality = personality.trim(),
                                 style = style.trim().ifBlank { "Пиши понятно, доброжелательно и по делу." },
                                 avatarColor = if (color.matches(Regex("^#[0-9A-Fa-f]{6}$"))) color else "#8B5CF6",
-                                avatarUri = avatarUri
+                                avatarUri = avatarUri,
+                                provider = provider,
+                                model = model.trim(),
+                                isBuiltIn = initial?.isBuiltIn ?: false,
+                                typingSpeedMs = typingSpeedMs.coerceIn(10, 70),
+                                mouthAnimationEnabled = mouthAnimationEnabled,
+                                mouthX = mouthX.coerceIn(0.05f, 0.95f),
+                                mouthY = mouthY.coerceIn(0.05f, 0.95f),
+                                replyTextHex = replyTextHex.takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) } ?: "#F5F1FF",
+                                apiEnabled = initial?.apiEnabled ?: false
                             )
                         )
                     }
                 },
-                enabled = name.isNotBlank() && personality.isNotBlank()
-            ) { Text("Сохранить") }
+                enabled = name.isNotBlank() && personality.isNotBlank() && model.isNotBlank()
+            ) { Text(tr("Сохранить","Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена","Cancel")) } }
     )
 }
 
 @Composable
 private fun SettingsPage(
+    searchOptions: () -> Unit,
+    importBackup: (YukiBackup,Boolean)->Boolean,
     preferences: NovaPreferences,
+    yuki: AssistantProfile,
+    saveYuki: (AssistantProfile) -> Unit,
+    openAgents: () -> Unit,
+    connect: (String) -> Unit,
+    library: () -> Unit,
+    open: (String) -> Unit,
+    tabs: List<BrowserTab>,
+    closeTab: (String) -> Unit,
+    selectTab: (String) -> Unit,
     secrets: SecretsStore,
     onPreferencesChange: (NovaPreferences) -> Unit,
     onPickWallpaper: () -> Unit,
     onReset: () -> Unit
 ) {
-    val providers = listOf("DeepSeek", "Groq", "Google Gemini")
+    val providers = listOf("DeepSeek", "Groq", "Google Gemini", "OpenAI", "Claude")
     val engines = listOf("Google", "DuckDuckGo", "Bing")
     val keyDrafts = remember { mutableStateMapOf<String, String>() }
     val savedKeyState = remember { mutableStateMapOf<String, Boolean>() }
-    var engineMenu by remember { mutableStateOf(false) }
-    val suggestedModels = when (preferences.provider) {
-        "DeepSeek" -> "deepseek-flash"
-        "Groq" -> "openai/gpt-oss-120b"
-        else -> "gemini-3.8-flash"
-    }
+    val availableModels = remember { mutableStateMapOf<String, List<String>>() }
+    val validationMessages = remember { mutableStateMapOf<String, String>() }
+    val checkingProviders = remember { mutableStateMapOf<String, Boolean>() }
+    val scope = rememberCoroutineScope()
+    val current by rememberUpdatedState(preferences)
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-        item {
-            Text("Настройки NOVA", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Внешний вид, поиск и подключение ИИ.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+    fun validateProviderKey(provider: String, key: String, saveOnSuccess: Boolean = false) {
+        if (key.isBlank()) {
+            validationMessages[provider] = "Сначала введи API-ключ."
+            return
         }
-        item {
-            SettingsCard(title = "Поисковая система", icon = Icons.Filled.Language) {
-                Box {
-                    OutlinedButton(onClick = { engineMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${preferences.searchEngine}  ▾")
-                    }
-                    DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
-                        engines.forEach { engine ->
-                            DropdownMenuItem(text = { Text(engine) }, onClick = {
-                                onPreferencesChange(preferences.copy(searchEngine = engine))
-                                engineMenu = false
-                            })
+        checkingProviders[provider] = true
+        validationMessages[provider] = "Проверяю ключ и получаю список моделей…"
+        scope.launch {
+            try {
+                val models = AiClient.listModels(provider, key)
+                availableModels[provider] = models
+                if (saveOnSuccess) {
+                    secrets.save(provider, key)
+                    keyDrafts[provider] = ""
+                    savedKeyState[provider] = true
+                }
+                validationMessages[provider] = if (saveOnSuccess) {
+                    "Ключ проверен и сохранён. Моделей: ${models.size}."
+                } else {
+                    "Ключ действителен. Доступно моделей: ${models.size}."
+                }
+                if (provider == current.provider && current.model !in models) {
+                    onPreferencesChange(current.copy(model = models.first()))
+                }
+            } catch (error: Exception) {
+                validationMessages[provider] = error.message ?: "Проверка ключа не прошла."
+            } finally {
+                checkingProviders[provider] = false
+            }
+        }
+    }
+    val suggestedModels = suggestedModelName(preferences.provider)
+    val p = preferences
+    val change = onPreferencesChange
+    val context = LocalContext.current
+    var section by remember { mutableStateOf(-1) }
+    var chooseCity by remember { mutableStateOf(false) }
+    var reset by remember { mutableStateOf(false) }
+    val sections = listOf(
+        tr("Основные","General") to NovaIcons.Tune,
+        tr("Внешний вид","Appearance") to NovaIcons.Palette,
+        tr("ИИ и помощники","AI and assistants") to NovaIcons.SmartToy,
+        tr("Юки","Yuki") to NovaIcons.Favorite,
+        tr("Браузер","Browser") to NovaIcons.Language,
+        tr("Погода и новости","Weather and news") to NovaIcons.CloudQueue,
+        tr("О приложении","About") to NovaIcons.Info
+    )
+    val hints = listOf(
+        tr("Тема, язык и запуск","Theme, language and startup"),
+        tr("Цвета, виджеты и обои","Colors, widgets and wallpaper"),
+        tr("Профили, модели и ключи","Profiles, models and keys"),
+        tr("Стиль общения и движения","Style and motion"),
+        tr("Поиск, вкладки и приватность","Search, tabs and privacy"),
+        tr("Город, источники и обновление","City, sources and refresh"),
+        "NOVA · "+com.nova.browser.BuildConfig.VERSION_NAME
+    )
+    BackHandler(enabled=section>=0) { section=-1 }
+    if (chooseCity) {
+        CityPicker({chooseCity=false}) { change(p.withPlace(it)); chooseCity=false }
+        return
+    }
+    if (reset) AlertDialog(onDismissRequest={reset=false},title={Text(tr("Сбросить настройки?","Reset preferences?"))},
+        text={Text(tr("Ключи, история и профили сохранятся.","Keys, history and profiles will be kept."))},
+        confirmButton={TextButton({onReset();reset=false}){Text(tr("Сбросить","Reset"))}},
+        dismissButton={TextButton({reset=false}){Text(tr("Отмена","Cancel"))}})
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(vertical=8.dp)) {
+            if(section>=0) IconButton({section=-1}) { Icon(NovaIcons.ArrowBack,tr("Назад","Back")) }
+            NovaHeading(sections.getOrNull(section)?.first ?: tr("Настройки","Settings"),Modifier.weight(1f))
+        }
+        key(section) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            when(section) {
+                -1 -> item {
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        listOf(0..1,2..3,4..5,6..6).forEach { range ->
+                            Pane {
+                                range.forEach { index ->
+                                    if (index!=range.first) HorizontalDivider(color=NovaSurface.label().copy(.08f))
+                                    Line(sections[index].first,hints[index],sections[index].second,{section=index})
+                                }
+                            }
                         }
                     }
                 }
-                Text("Поиск запускается выбранной системой. Прямые адреса сайтов открываются напрямую.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-            }
-        }
-        item {
-            SettingsCard(title = "ИИ-провайдер и модель", icon = Icons.Filled.SmartToy) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    providers.forEach { provider ->
-                        FilterChip(
-                            selected = preferences.provider == provider,
-                            onClick = {
-                                onPreferencesChange(preferences.copy(provider = provider, model = when (provider) {
-                                    "DeepSeek" -> "deepseek-flash"
-                                    "Groq" -> "openai/gpt-oss-120b"
-                                    else -> "gemini-3.8-flash"
-                                }))
-                            },
-                            label = { Text(provider, fontSize = 11.sp) }
-                        )
+                0 -> item {
+                    Pane {
+                        Choice(tr("Тема","Theme"),p.theme,listOf("dark" to tr("Тёмная","Dark"),"light" to tr("Светлая","Light"),"auto" to tr("Системная","System"))) {change(p.copy(theme=it))}
+                        Choice(tr("Язык интерфейса","Interface language"),p.language,listOf("ru" to "Русский","en" to "English")) {change(p.copy(language=it))}
+                        Choice(tr("Стартовая страница","Start page"),p.startPage,listOf("nova" to "NOVA","search" to p.searchEngine)) {change(p.copy(startPage=it))}
+                        Toggle(tr("Возвращаться на главную после последней страницы","Return home after the last page"),p.backHome) {change(p.copy(backHome=it))}
+                        Line(tr("Сбросить настройки","Reset preferences"),icon=NovaIcons.Refresh,onClick={reset=true})
                     }
                 }
-                OutlinedTextField(
-                    value = preferences.model,
-                    onValueChange = { onPreferencesChange(preferences.copy(model = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Модель") },
-                    placeholder = { Text(suggestedModels) },
-                    singleLine = true
+                1 -> {
+                    item { Pane {
+                        Toggle(tr("Приветствие и переходы","Greeting and transitions"),p.animations){change(p.copy(animations=it))}
+                        Toggle(tr("Быстрые сайты","Quick sites"),p.showSites){change(p.copy(showSites=it))}
+                        Toggle(tr("Показывать погоду","Show weather"),p.showWeather){change(p.copy(showWeather=it))}
+                        Toggle(tr("Показывать новости","Show news"),p.showNews){change(p.copy(showNews=it))}
+                    } }
+        item {
+            SettingsCard(title = tr("Оформление","Appearance"), icon = NovaIcons.Palette, panelAlpha = preferences.panelAlpha) {
+                Text(tr("Акцентный цвет","Accent color"))
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("#D8D6FE","#B8C6DE","#D3A7B5","#A4CFBA","#D0C6A7","#A78BFA","#8B5CF6","#D946EF","#60A5FA","#34D399","#00E5FF").forEach { hex ->
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(colorFromHex(hex))
+                                .border(if (preferences.accentHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (preferences.accentHex.equals(hex, true)) Icon(NovaIcons.Check, contentDescription = tr("Выбран цвет","Selected color"), tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+                SliderLine(
+                    tr("Прозрачность панелей","Panel transparency"),
+                    1f - preferences.panelAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(panelAlpha = 1f - it)) },
+                    display = "${((1f - preferences.panelAlpha) * 100).toInt()}%"
                 )
-                Text("Название модели можно изменить вручную, если провайдер обновит список.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                SliderLine(tr("Скругление","Corner radius"), preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
+                SliderLine(tr("Масштаб интерфейса","Interface scale"), preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
+                SliderLine(
+                    tr("Прозрачность иконок","Icon transparency"),
+                    1f - preferences.iconAlpha,
+                    0f..0.95f,
+                    onChange = { onPreferencesChange(preferences.copy(iconAlpha = 1f - it)) },
+                    display = "${((1f - preferences.iconAlpha) * 100).toInt()}%"
+                )
             }
         }
         item {
-            SettingsCard(title = "API-ключи", icon = Icons.Filled.Tune) {
-                Text("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                providers.forEach { provider ->
+            SettingsCard(title = tr("Обои","Wallpaper"), icon = NovaIcons.Favorite, panelAlpha = preferences.panelAlpha) {
+                Text(tr("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.","Choose a background image from the gallery."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                FlowRow(verticalArrangement=Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onPickWallpaper,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NovaSurface.tint()
+                        )
+                    ) { Text(tr("Выбрать из галереи","Choose wallpaper")) }
+                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text(tr("Убрать","Remove")) }
+                }
+                if (preferences.wallpaperUri != null) Text(tr("Обои установлены","Wallpaper applied"), color = NovaSurface.tint(), fontSize = 14.sp)
+            }
+        }
+
+                }
+                2 -> {
+                    item { Pane {
+                        Line(tr("Помощники","Assistants"),tr("Выбрать или создать профиль","Choose or create a profile"),NovaIcons.SmartToy,openAgents)
+                        Line(tr("Подключение текущего помощника","Current assistant connection"),tr("Ключ, провайдер и модель","Key, provider and model"),NovaIcons.Tune,{connect(p.assistantId)})
+                    } }
+        item {
+            SettingsCard(title = tr("ИИ по умолчанию","Default AI"), icon = NovaIcons.SmartToy, panelAlpha = preferences.panelAlpha) {
+                Text(tr("Эти значения используются как стартовые при создании помощника. У каждого существующего помощника свои провайдер и модель — их можно изменить в разделе «Помощники».","Defaults apply to new assistants. Edit existing profiles in Assistants."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                Choice(tr("Провайдер по умолчанию","Default provider"),preferences.provider,providers.map { it to it }) { provider ->
+                    onPreferencesChange(preferences.copy(provider=provider,model=suggestedModelName(provider)))
+                }
+                val modelsForProvider = availableModels[preferences.provider].orEmpty()
+                if (modelsForProvider.isNotEmpty()) {
+                    Choice(tr("Доступные модели","Available models"),preferences.model,modelsForProvider.map { it to it }) {
+                        onPreferencesChange(preferences.copy(model=it))
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = preferences.model,
+                        onValueChange = { onPreferencesChange(preferences.copy(model = it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(tr("Модель","Model")) },
+                        placeholder = { Text(suggestedModels) },
+                        singleLine = true
+                    )
+                    Text(tr("Сначала проверь API-ключ, чтобы получить модели, доступные именно тебе.","Verify your API key to list available models."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+        item {
+            SettingsCard(title = tr("Ключ по умолчанию","Default API key"), icon = NovaIcons.Tune, panelAlpha = preferences.panelAlpha) {
+                Text(tr("Каждый ключ шифруется локально через Android Keystore. Он не отправляется в NOVA-сервер — только выбранному ИИ-провайдеру.","Keys are encrypted using Android Keystore and sent to the selected provider."), fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                providers.filter { it == preferences.provider }.forEach { provider ->
                     val draft = keyDrafts[provider] ?: ""
                     val saved = savedKeyState[provider] ?: secrets.has(provider)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(provider, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(if (saved) "Сохранён" else "Не добавлен", fontSize = 10.sp, color = if (saved) Color(0xFF8FE1B1) else MaterialTheme.colorScheme.secondary)
+                            Text(if (saved) "Сохранён" else "Не добавлен", fontSize = 14.sp, color = if (saved) NovaSurface.tint() else MaterialTheme.colorScheme.secondary)
                         }
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { keyDrafts[provider] = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("API-ключ $provider") },
-                            placeholder = { Text(if (saved) "Ключ сохранён — введи новый для замены" else "Вставь API-ключ") },
+                            label = { Text(tr("API-ключ $provider","$provider API key")) },
+                            placeholder = { Text(if (saved) tr("Ключ сохранён — введи новый для замены","Key saved. Enter a new one to replace it.") else tr("Вставь API-ключ","Enter API key")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                if (draft.isNotBlank()) {
-                                    secrets.save(provider, draft)
-                                    keyDrafts[provider] = ""
-                                    savedKeyState[provider] = true
-                                }
-                            }, enabled = draft.isNotBlank()) { Text("Сохранить ключ") }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Button(
+                                onClick = { validateProviderKey(provider, draft, saveOnSuccess = true) },
+                                enabled = draft.isNotBlank() && checkingProviders[provider] != true,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NovaSurface.tint()
+                                )
+                            ) { Text(if (checkingProviders[provider] == true) tr("Проверка…","Checking…") else tr("Проверить и сохранить","Verify and save")) }
+                            TextButton(
+                                onClick = { validateProviderKey(provider, secrets.read(provider).orEmpty()) },
+                                enabled = saved && checkingProviders[provider] != true
+                            ) { Text(tr("Проверить","Verify")) }
                             TextButton(onClick = {
                                 secrets.delete(provider)
                                 keyDrafts[provider] = ""
                                 savedKeyState[provider] = false
-                            }, enabled = saved) { Text("Удалить") }
+                                availableModels.remove(provider)
+                                validationMessages.remove(provider)
+                            }, enabled = saved) { Text(tr("Удалить","Delete")) }
+                        }
+                        validationMessages[provider]?.let { message ->
+                            Text(
+                                message,
+                                fontSize = 14.sp,
+                                color = if (message.startsWith("Ключ действителен") || message.startsWith("Ключ проверен")) NovaSurface.tint() else MaterialTheme.colorScheme.secondary
+                            )
                         }
                     }
                     if (provider != providers.last()) HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                 }
             }
         }
-        item {
-            SettingsCard(title = "Оформление", icon = Icons.Filled.Palette) {
-                Text("Тема")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("dark" to "Тёмная", "light" to "Светлая").forEach { (value, label) ->
-                        FilterChip(selected = preferences.theme == value, onClick = { onPreferencesChange(preferences.copy(theme = value)) }, label = { Text(label) })
+
+                }
+                3 -> item { Pane {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        AssistantStageCharacter(yuki,96.dp,false,false)
+                        Text(tr("Юки · цундере","Yuki · tsundere"),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                    }
+                    Text(yuki.personality,style=MaterialTheme.typography.bodyMedium)
+                    var draft by remember(yuki.style) { mutableStateOf(yuki.style) }
+                    OutlinedTextField(draft,{ draft=it },Modifier.fillMaxWidth(),label={Text(tr("Стиль общения","Conversation style"))},maxLines=5)
+                    TextButton({saveYuki(yuki.copy(style=draft.trim()))},enabled=draft.isNotBlank() && draft!=yuki.style) {Text(tr("Сохранить стиль","Save style"))}
+                    ImportYuki(importBackup)
+                    CompanionOptions()
+                    Toggle(tr("Движения Юки","Yuki motion"),p.yukiMotion){change(p.copy(yukiMotion=it))}
+                    Toggle(tr("Анимация речи","Speech animation"),yuki.mouthAnimationEnabled){saveYuki(yuki.copy(mouthAnimationEnabled=it))}
+                    SliderLine(tr("Темп печати","Typing speed"),yuki.typingSpeedMs.toFloat(),10f..70f,{saveYuki(yuki.copy(typingSpeedMs=it.toInt()))},"${yuki.typingSpeedMs} ms")
+                    Line(tr("Подключение Юки","Yuki connection"),yuki.provider,NovaIcons.Tune,{connect("yuki")})
+                    Line(tr("Юки в поиске","Yuki in search"),tr("Доступ к отправленным запросам","Access to submitted queries"),NovaIcons.Sparkle,searchOptions)
+                } }
+                4 -> {
+                    item { Pane {
+                        Choice(tr("Поисковая система","Search engine"),p.searchEngine,engines.map { it to it }) {change(p.copy(searchEngine=it))}
+                        Toggle(tr("Сохранять историю","Save browsing history"),p.saveHistory){change(p.copy(saveHistory=it))}
+                        Line(tr("История и закладки","History and bookmarks"),icon=NovaIcons.History,onClick=library)
+                        Line(tr("Загрузки","Downloads"),icon=NovaIcons.Download,onClick={context.openDownloads()})
+                    } }
+                    item { Text(tr("Открытые вкладки","Open tabs"),fontWeight=FontWeight.Bold) }
+                    items(tabs,key={it.id}) { tab ->
+                        Pane { Line(tab.title,icon=NovaIcons.Tab,onClick={selectTab(tab.id)}) {
+                            IconButton({closeTab(tab.id)}) {Icon(NovaIcons.Close,tr("Закрыть вкладку","Close tab"))}
+                        } }
                     }
                 }
-                Text("Акцентный цвет")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("#A78BFA", "#8B5CF6", "#D946EF", "#60A5FA", "#34D399").forEach { hex ->
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(colorFromHex(hex))
-                                .border(if (preferences.accentHex.equals(hex, true)) 3.dp else 1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                .clickable { onPreferencesChange(preferences.copy(accentHex = hex)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (preferences.accentHex.equals(hex, true)) Icon(Icons.Filled.Check, contentDescription = "Выбран цвет", tint = Color.White, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-                SliderLine("Прозрачность панелей", preferences.panelAlpha, 0.35f..1f, onChange = { onPreferencesChange(preferences.copy(panelAlpha = it)) }, display = "${(preferences.panelAlpha * 100).toInt()}%")
-                SliderLine("Скругление", preferences.cornerRadius, 8f..36f, onChange = { onPreferencesChange(preferences.copy(cornerRadius = it)) }, display = "${preferences.cornerRadius.toInt()} dp")
-                SliderLine("Масштаб интерфейса", preferences.uiScale, 0.85f..1.15f, onChange = { onPreferencesChange(preferences.copy(uiScale = it)) }, display = "${(preferences.uiScale * 100).toInt()}%")
+                5 -> item { Pane {
+                    Line(tr("Город","City"),p.locationName.ifBlank {tr("Выбрать","Choose")},NovaIcons.MyLocation,{chooseCity=true})
+                    if(p.locationName.isNotBlank()) TextButton({change(p.copy(locationName="",latitude=0.0,longitude=0.0))}) {Text(tr("Забыть место","Forget location"))}
+                    Line("Open-Meteo",tr("Источник прогноза","Weather source"),NovaIcons.CloudQueue,{open("https://open-meteo.com/")})
+                    Choice(tr("Источники новостей","News sources"),p.newsSource,listOf("ALL" to tr("Все","All"))+Feed.entries.map{it.name to it.label}) {change(p.copy(newsSource=it))}
+                    Choice(tr("Категория","Topic"),p.newsTopic,Topic.entries.map { it.name to if(p.language=="en") it.en else it.ru }) {change(p.copy(newsTopic=it))}
+                    Choice(tr("Обновлять на главной","Refresh on home"),p.refreshMinutes.toString(),listOf(15,30,60,180).map{it.toString() to "$it "+tr("мин","min")}) {change(p.copy(refreshMinutes=it.toInt()))}
+                    Text(tr("Обновление идёт, пока главная открыта. Новости старше 24 часов скрываются.","Updates run while Home is open. Stories expire after 24 hours."),style=MaterialTheme.typography.bodySmall)
+                } }
+                6 -> item { Pane {
+                    Text("NOVA "+com.nova.browser.BuildConfig.VERSION_NAME,style=MaterialTheme.typography.headlineSmall)
+                    Text("Kotlin · Jetpack Compose · Android WebView")
+                    UpdateCheck(open)
+                    Line(tr("Сборки Android","Android builds"),"GitHub Actions",NovaIcons.OpenInNew,
+                        {open("https://github.com/jdjdsjdjxjx181-stack/NOVAV2/actions")})
+                } }
             }
         }
-        item {
-            SettingsCard(title = "Обои", icon = Icons.Filled.Favorite) {
-                Text("Можно выбрать изображение из галереи. Оно останется фоном после перезапуска.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPickWallpaper) { Text("Выбрать из галереи") }
-                    TextButton(onClick = { onPreferencesChange(preferences.copy(wallpaperUri = null)) }, enabled = preferences.wallpaperUri != null) { Text("Убрать") }
-                }
-                if (preferences.wallpaperUri != null) Text("Обои установлены", color = Color(0xFF8FE1B1), fontSize = 11.sp)
-            }
-        }
-        item {
-            SettingsCard(title = "Сброс", icon = Icons.Filled.Refresh) {
-                Text("Вернуть оформление и параметры поиска к исходным. Сохранённые API-ключи не удаляются.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                OutlinedButton(onClick = onReset) { Text("Сбросить настройки") }
-            }
-        }
-        item {
-            Text("NOVA 1.0.0 · Android 8–16 · Kotlin + Compose + WebView", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun SettingsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        color = Color(0xFF20172C).copy(alpha = 0.92f),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
-    ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text(title, fontWeight = FontWeight.Bold)
+private fun SettingsCard(title:String, icon:ImageVector, panelAlpha:Float, content:@Composable ColumnScope.()->Unit) {
+    Surface(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.surface.copy(alpha=panelAlpha.coerceIn(.75f,1f)),
+        shape=RoundedCornerShape(LocalOptions.current.cornerRadius.dp)) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(icon,null,tint=MaterialTheme.colorScheme.primary)
+                Text(title,fontWeight=FontWeight.Bold,fontSize=17.sp)
             }
             content()
         }
@@ -1116,80 +2359,52 @@ private fun SettingsCard(title: String, icon: ImageVector, content: @Composable 
 private fun SliderLine(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, display: String) {
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(display, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            Text(label, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(display, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
 }
 
 @Composable
-private fun EmptyState(title: String, subtitle: String) {
-    Surface(color = Color(0xFF20172C).copy(alpha = 0.85f), shape = RoundedCornerShape(18.dp)) {
+private fun EmptyState(title: String, subtitle: String, panelAlpha: Float) {
+    Surface(color = NovaSurface.raised().copy(alpha=.72f+.28f*panelAlpha), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
         }
     }
 }
 
 @Composable
-private fun BrandMark(size: Dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(
-            Brush.linearGradient(listOf(Color(0xFF9D75FF), Color(0xFF4F2E88)))
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("N", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.56f).sp)
-    }
-}
-
-@Composable
-private fun WallpaperLayer(uri: String?) {
+private fun WallpaperLayer(uri: String?, blurRadius: Dp = 2.dp) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
-        value = if (uri.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+        value = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                if (!uri.isNullOrBlank()) {
+                    decodeSampledImage(context, uri, 2048)
+                        ?: BitmapFactory.decodeResource(context.resources, R.drawable.nova_sakura_bg)?.asImageBitmap()
+                } else {
+                    BitmapFactory.decodeResource(context.resources, R.drawable.nova_sakura_bg)?.asImageBitmap()
                 }
             }.getOrNull()
         }
     }
-    val currentBitmap = bitmap
-    if (currentBitmap != null) {
+    bitmap?.let { image ->
         Image(
-            bitmap = currentBitmap,
+            bitmap = image,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize().alpha(0.20f),
+            modifier = Modifier.fillMaxSize().blur(blurRadius),
             contentScale = ContentScale.Crop
         )
     }
 }
 
-@Composable
-private fun UriAvatar(uri: String, size: Dp, fallbackColor: String) {
-    val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                }
-            }.getOrNull()
-        }
-    }
-    val currentBitmap = bitmap
-    if (currentBitmap != null) {
-        Image(bitmap = currentBitmap, contentDescription = "Аватар помощника", modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    } else {
-        Box(Modifier.size(size).clip(CircleShape).background(colorFromHex(fallbackColor)), contentAlignment = Alignment.Center) {
-            Text("?", color = Color.White, fontWeight = FontWeight.Bold)
-        }
-    }
+private fun suggestedModelName(provider: String): String = when (provider) {
+    "DeepSeek" -> "deepseek-flash"
+    "Groq" -> "openai/gpt-oss-120b"
+    "OpenAI" -> "gpt-4o-mini"
+    "Claude" -> "claude-sonnet-4-5"
+    else -> "gemini-3.8-flash"
 }
-
-private fun colorFromHex(hex: String): Color = runCatching {
-    Color(android.graphics.Color.parseColor(hex))
-}.getOrElse { Color(0xFFA78BFA) }

@@ -40,7 +40,24 @@ jobs:
         run: gradle wrapper --gradle-version 9.9.3 --distribution-type bin
 
       - name: Run tests and build APK
-        run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug assembleRelease assemblePreview
+
+      - name: Verify the isolated preview APK signature and identity
+        run: |
+          APK=app/build/outputs/apk/preview/app-preview.apk
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/nova-badging.txt"
+          grep -F "package: name='com.nova.browser.preview.minimal'" "$RUNNER_TEMP/nova-badging.txt"
+          sha256sum "$APK"
+
+      - name: Upload optional UI review APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-preview-apk
+          path: app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -49,3 +66,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload unsigned browser release for local signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save native UI samples from offline test fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-design-samples
+          path: app/build/reports/neon/*.png
+          if-no-files-found: warn
+          retention-days: 7
